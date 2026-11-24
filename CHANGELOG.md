@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-24
+
+### Added
+
+- Project tasks with optional estimates and completion. The project page
+  shows all-time team progress from finished entries.
+- Task selection in the timer, entry list and calendar. Completed tasks stay
+  on historical entries; deleting a task clears the link without deleting time.
+- Task grouping in the timesheet, with new time assigned to the task in its row.
+- Task filters in Summary, Detailed and Weekly reports. Summary and Weekly can
+  group by task; Detailed can sort by task. Summary and Detailed CSV exports
+  include task data.
+
 ## [0.5.1] - 2026-10-21
 
 ### Fixed
