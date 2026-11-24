@@ -9,16 +9,17 @@ import { isDateKey, presetPeriod, weekOf } from '@/utils/period'
 
 export type ReportView = 'summary' | 'detailed' | 'weekly'
 
-/** In a project, client or tag list it stands for "without one"; never a real id. */
+/** In a project, task, client or tag list it stands for "without one"; never a real id. */
 export const NONE = 'none'
 
-const GROUPINGS: SummaryGrouping[] = ['project', 'client', 'tag', 'description', 'user']
-const SORTS: DetailedSort[] = ['started_at', 'duration', 'description', 'project']
+const GROUPINGS: SummaryGrouping[] = ['project', 'client', 'tag', 'description', 'user', 'task']
+const SORTS: DetailedSort[] = ['started_at', 'duration', 'description', 'project', 'task']
 
 export interface ReportState {
   /** Null means all time; the weekly report never gets null. */
   period: Period | null
   projects: string[]
+  tasks: string[]
   clients: string[]
   tags: string[]
   /** Member ids; empty means everyone. */
@@ -95,6 +96,7 @@ export function useReportQuery() {
     return {
       period,
       projects: list(query.project),
+      tasks: list(query.task),
       clients: list(query.client),
       tags: list(query.tag),
       users: list(query.member),
@@ -111,6 +113,7 @@ export function useReportQuery() {
   const filters = computed<ReportFilters>(() => {
     const current = state.value
     const [projectIds, withoutProject] = split(current.projects)
+    const [taskIds, withoutTask] = split(current.tasks)
     const [clientIds, withoutClient] = split(current.clients)
     const [tagIds, withoutTags] = split(current.tags)
     return {
@@ -118,6 +121,8 @@ export function useReportQuery() {
       end_date: current.period?.to,
       project_ids: projectIds,
       without_project: withoutProject,
+      task_ids: taskIds,
+      without_task: withoutTask,
       client_ids: clientIds,
       without_client: withoutClient,
       tag_ids: tagIds,
@@ -131,7 +136,7 @@ export function useReportQuery() {
   const filtered = computed(() => {
     const current = state.value
     return (
-      current.projects.length + current.clients.length + current.tags.length > 0 ||
+      current.projects.length + current.tasks.length + current.clients.length + current.tags.length > 0 ||
       current.users.length > 0 ||
       current.billable !== null ||
       current.description.trim() !== ''
@@ -166,7 +171,7 @@ export function useReportQuery() {
   }
 
   function clearFilters() {
-    patch({ project: null, client: null, tag: null, member: null, billable: null, q: null })
+    patch({ project: null, task: null, client: null, tag: null, member: null, billable: null, q: null })
   }
 
   /** Same report, other view; the filters travel along in the query. */

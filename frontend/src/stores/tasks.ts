@@ -56,6 +56,10 @@ export const useTasksStore = defineStore('tasks', () => {
     return request
   }
 
+  function listForReports(): Promise<Task[]> {
+    return tasksApi.list()
+  }
+
   async function create(
     projectId: string,
     name: string,
@@ -97,6 +101,7 @@ export const useTasksStore = defineStore('tasks', () => {
     sortedOf,
     loaded,
     load,
+    listForReports,
     create,
     update,
     setCompleted,

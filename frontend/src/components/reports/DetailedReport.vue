@@ -76,7 +76,7 @@ function sortBy(column: DetailedSort) {
     report.patch({ order: order === 'desc' ? 'asc' : 'desc' })
     return
   }
-  const natural = column === 'description' || column === 'project' ? 'asc' : 'desc'
+  const natural = column === 'description' || column === 'project' || column === 'task' ? 'asc' : 'desc'
   report.patch({ sort: column, order: natural })
 }
 
@@ -95,6 +95,7 @@ const columns = computed(() => [
   { key: 'started_at' as const, label: t('reports.columns.date') },
   { key: 'description' as const, label: t('reports.columns.description') },
   { key: 'project' as const, label: t('reports.columns.project') },
+  { key: 'task' as const, label: t('reports.columns.task') },
 ])
 </script>
 
@@ -199,6 +200,7 @@ const columns = computed(() => [
                 </span>
               </span>
             </td>
+            <td class="task">{{ item.task_name }}</td>
             <td v-if="workspace.isTeam" class="member">{{ item.user.name }}</td>
             <td class="tags muted">{{ item.tags.map((tag) => tag.name).join(', ') }}</td>
             <td class="num-col num">{{ interval(item) }}</td>
@@ -304,6 +306,10 @@ const columns = computed(() => [
 
 .description {
   min-width: 200px;
+}
+
+.description,
+.task {
   overflow-wrap: anywhere;
 }
 

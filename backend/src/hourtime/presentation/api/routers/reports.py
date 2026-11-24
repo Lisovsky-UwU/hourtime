@@ -46,6 +46,8 @@ def report_filters(
     # and goes with a `without_*` flag: an entry passes when it matches either.
     project_ids: Annotated[list[UUID] | None, Query()] = None,
     without_project: Annotated[bool, Query()] = False,
+    task_ids: Annotated[list[UUID] | None, Query()] = None,
+    without_task: Annotated[bool, Query()] = False,
     client_ids: Annotated[list[UUID] | None, Query()] = None,
     without_client: Annotated[bool, Query()] = False,
     tag_ids: Annotated[list[UUID] | None, Query()] = None,
@@ -63,6 +65,8 @@ def report_filters(
         end_date=end_date,
         project_ids=project_ids or [],
         without_project=without_project,
+        task_ids=task_ids or [],
+        without_task=without_task,
         client_ids=client_ids or [],
         without_client=without_client,
         tag_ids=tag_ids or [],

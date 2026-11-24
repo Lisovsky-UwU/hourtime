@@ -61,4 +61,4 @@ class ReportRepository(ABC):
         offset: int = 0,
     ) -> list[ReportEntry]:
         """A page of entries. Ties are broken by `started_at` descending, then by
-        id, so pages stay stable; entries without a project sort last by project."""
+        id, so pages stay stable; missing projects or tasks sort last in their column."""

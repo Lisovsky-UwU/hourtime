@@ -16,10 +16,12 @@ import UiDropdownMenu from '@/components/ui/UiDropdownMenu.vue'
 import { toast } from '@/components/ui/toast'
 import { messageFor } from '@/composables/useApiError'
 import { NONE, useReportQuery } from '@/composables/useReportQuery'
+import { useReportData } from '@/composables/useReportData'
 import type { ReportView } from '@/composables/useReportQuery'
 import { useClientsStore } from '@/stores/clients'
 import { useProjectsStore } from '@/stores/projects'
 import { useTagsStore } from '@/stores/tags'
+import { useTasksStore } from '@/stores/tasks'
 import { useWorkspaceStore } from '@/stores/workspace'
 import type { Period } from '@/utils/period'
 import { formatPeriod } from '@/utils/period'
@@ -34,6 +36,11 @@ const projects = useProjectsStore()
 const clients = useClientsStore()
 const tags = useTagsStore()
 const workspace = useWorkspaceStore()
+const tasks = useTasksStore()
+const { data: reportTasks, error: taskError, load: loadReportTasks } = useReportData(
+  () => null,
+  tasks.listForReports,
+)
 void workspace.loadMembers().catch(() => {})
 
 const views: ReportView[] = ['summary', 'detailed', 'weekly']
@@ -52,6 +59,19 @@ const projectItems = computed<ComboboxItem[]>(() =>
       color: project.color,
       group: clients.find(project.client_id)?.name,
     })),
+)
+
+const taskItems = computed<ComboboxItem[]>(() =>
+  [...(reportTasks.value ?? [])]
+    .map((task) => {
+      const project = projects.find(task.project_id)
+      return {
+        value: task.id,
+        label: project ? `${task.name} (${project.name})` : task.name,
+        color: project?.color,
+      }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label)),
 )
 
 const clientItems = computed<ComboboxItem[]>(() =>
@@ -76,7 +96,7 @@ const billableItems = computed<ComboboxItem[]>(() => [
   { value: 'no', label: t('billing.notBillable') },
 ])
 
-function listModel(key: 'projects' | 'clients' | 'tags' | 'users', param: string) {
+function listModel(key: 'projects' | 'tasks' | 'clients' | 'tags' | 'users', param: string) {
   return computed({
     get: () => report.state.value[key],
     set: (value: string[]) => report.patch({ [param]: value }),
@@ -84,6 +104,7 @@ function listModel(key: 'projects' | 'clients' | 'tags' | 'users', param: string
 }
 
 const pickedProjects = listModel('projects', 'project')
+const pickedTasks = listModel('tasks', 'task')
 const pickedClients = listModel('clients', 'client')
 const pickedTags = listModel('tags', 'tag')
 const pickedUsers = listModel('users', 'member')
@@ -154,6 +175,7 @@ const printedFilters = computed(() => {
 
   return [
     [t('reports.filters.projects'), names(state.projects, projectItems.value, t('reports.without.project'))],
+    [t('reports.filters.tasks'), names(state.tasks, taskItems.value, t('reports.without.task'))],
     [t('reports.filters.clients'), names(state.clients, clientItems.value, t('reports.without.client'))],
     [t('reports.filters.tags'), names(state.tags, tagItems.value, t('reports.without.tag'))],
     [t('reports.filters.members'), names(state.users, memberItems.value, '')],
@@ -226,6 +248,12 @@ function clear() {
         :none-label="t('reports.without.project')"
       />
       <FilterSelect
+        v-model="pickedTasks"
+        :label="t('reports.filters.tasks')"
+        :items="taskItems"
+        :none-label="t('reports.without.task')"
+      />
+      <FilterSelect
         v-model="pickedClients"
         :label="t('reports.filters.clients')"
         :items="clientItems"
@@ -263,6 +291,11 @@ function clear() {
       <UiButton v-if="report.filtered.value" variant="ghost" size="sm" icon="close" @click="clear">
         {{ t('reports.filters.clear') }}
       </UiButton>
+    </div>
+
+    <div v-if="taskError" class="alert" role="alert">
+      <span>{{ t('tasks.loadFailed') }} {{ taskError }}</span>
+      <UiButton size="sm" @click="loadReportTasks">{{ t('common.retry') }}</UiButton>
     </div>
 
     <SummaryReport v-if="report.view.value === 'summary'" />

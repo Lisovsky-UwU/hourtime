@@ -13,12 +13,12 @@ MAX_DAYS = 7
 
 
 class GetWeeklyReport:
-    """Projects or clients against the days of one week.
+    """Projects, clients or tasks against the days of one week.
 
     The frontend picks the week, aligned to the user's `week_start`; any range
     of up to seven days is accepted.
 
-    Every entry has one project (or none) and one start day, so rows and days
+    Every entry belongs to one group and one start day, so rows and days
     split the entries without overlap and simply add up to the totals.
     """
 

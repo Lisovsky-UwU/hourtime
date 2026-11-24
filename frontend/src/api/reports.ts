@@ -1,8 +1,8 @@
 import { download, inWorkspace, request } from '@/api/client'
 import type { DetailedReport, SummaryReport, WeeklyReport } from '@/types'
 
-export type SummaryGrouping = 'project' | 'client' | 'tag' | 'description' | 'user'
-export type DetailedSort = 'started_at' | 'duration' | 'description' | 'project'
+export type SummaryGrouping = 'project' | 'client' | 'tag' | 'description' | 'user' | 'task'
+export type DetailedSort = 'started_at' | 'duration' | 'description' | 'project' | 'task'
 
 /**
  * Filters shared by every report. A list and its "without" flag are joined by
@@ -14,6 +14,8 @@ export interface ReportFilters {
   end_date?: string
   project_ids?: string[]
   without_project?: boolean
+  task_ids?: string[]
+  without_task?: boolean
   client_ids?: string[]
   without_client?: boolean
   tag_ids?: string[]
@@ -68,7 +70,7 @@ export function detailedCsv(
 /** At most 7 days; the caller aligns them to the profile's first day of the week. */
 export function weekly(
   filters: ReportFilters,
-  groupBy: 'project' | 'client',
+  groupBy: 'project' | 'client' | 'task',
 ): Promise<WeeklyReport> {
   return request<WeeklyReport>(inWorkspace('/reports/weekly'), {
     query: { ...filters, group_by: groupBy },

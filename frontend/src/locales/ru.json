@@ -159,6 +159,8 @@
     "name": "Задача",
     "namePlaceholder": "Что нужно сделать",
     "estimate": "Оценка",
+    "tracked": "Затрачено",
+    "progressFailed": "Не удалось загрузить прогресс задач.",
     "estimatePlaceholder": "4:00",
     "none": "Без задачи",
     "backToProjects": "К списку проектов",
@@ -290,6 +292,7 @@
     "filters": {
       "label": "Фильтры отчета",
       "projects": "Проекты",
+      "tasks": "Задачи",
       "clients": "Клиенты",
       "tags": "Теги",
       "billable": "Оплата",
@@ -300,6 +303,7 @@
     },
     "without": {
       "project": "Без проекта",
+      "task": "Без задачи",
       "client": "Без клиента",
       "tag": "Без тегов",
       "description": "Без описания",
@@ -308,6 +312,7 @@
     "group": {
       "label": "Группировать",
       "project": "Проект",
+      "task": "Задача",
       "client": "Клиент",
       "tag": "Тег",
       "description": "Описание",
@@ -336,6 +341,7 @@
       "date": "Дата",
       "description": "Описание",
       "project": "Проект",
+      "task": "Задача",
       "tags": "Теги",
       "time": "Время",
       "member": "Участник"

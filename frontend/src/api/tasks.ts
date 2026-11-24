@@ -1,8 +1,8 @@
 import { inWorkspace, request } from '@/api/client'
 import type { Task } from '@/types'
 
-/** All tasks of one project, completed ones included unless asked otherwise. */
-export function list(projectId: string, includeCompleted = true): Promise<Task[]> {
+/** Completed tasks are included unless asked otherwise. Omit the project for workspace-wide reports. */
+export function list(projectId?: string, includeCompleted = true): Promise<Task[]> {
   return request<Task[]>(inWorkspace('/tasks'), {
     query: { project_id: projectId, include_completed: includeCompleted },
   })

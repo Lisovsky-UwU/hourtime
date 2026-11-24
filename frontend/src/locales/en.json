@@ -159,6 +159,8 @@
     "name": "Task",
     "namePlaceholder": "What has to be done",
     "estimate": "Estimate",
+    "tracked": "Tracked",
+    "progressFailed": "Could not load task progress.",
     "estimatePlaceholder": "4:00",
     "none": "No task",
     "backToProjects": "Back to projects",
@@ -290,6 +292,7 @@
     "filters": {
       "label": "Report filters",
       "projects": "Projects",
+      "tasks": "Tasks",
       "clients": "Clients",
       "tags": "Tags",
       "billable": "Billable",
@@ -300,6 +303,7 @@
     },
     "without": {
       "project": "Without project",
+      "task": "Without task",
       "client": "Without client",
       "tag": "Without tags",
       "description": "Without description",
@@ -308,6 +312,7 @@
     "group": {
       "label": "Group by",
       "project": "Project",
+      "task": "Task",
       "client": "Client",
       "tag": "Tag",
       "description": "Description",
@@ -336,6 +341,7 @@
       "date": "Date",
       "description": "Description",
       "project": "Project",
+      "task": "Task",
       "tags": "Tags",
       "time": "Time",
       "member": "Member"

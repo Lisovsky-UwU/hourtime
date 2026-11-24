@@ -329,6 +329,8 @@ class ReportFiltersInput(BaseModel):
     end_date: date | None = None
     project_ids: list[UUID] = Field(default_factory=list)
     without_project: bool = False
+    task_ids: list[UUID] = Field(default_factory=list)
+    without_task: bool = False
     client_ids: list[UUID] = Field(default_factory=list)
     without_client: bool = False
     tag_ids: list[UUID] = Field(default_factory=list)

@@ -47,6 +47,8 @@ def report_criteria(filters: ReportFiltersInput) -> ReportCriteria:
         started_before=started_before,
         project_ids=filters.project_ids,
         without_project=filters.without_project,
+        task_ids=filters.task_ids,
+        without_task=filters.without_task,
         client_ids=filters.client_ids,
         without_client=filters.without_client,
         tag_ids=filters.tag_ids,

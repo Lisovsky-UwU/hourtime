@@ -59,9 +59,9 @@ class ReportDayResponse(BaseModel):
 
 
 class SummarySubgroupResponse(BaseModel):
-    # Null for the "no project / client / tags" group and for description groups.
+    # Null for the "no project / client / task / tags" group and for description groups.
     id: UUID | None
-    # Null for the group of entries without a project, client, tags or description.
+    # Null for the group of entries without a project, client, task, tags or description.
     name: str | None
     # Only projects have a color and a client.
     color: str | None
@@ -167,6 +167,8 @@ class ReportEntryResponse(BaseModel):
     user: ReportUserResponse
     description: str
     project: ReportProjectResponse | None
+    task_id: UUID | None
+    task_name: str | None
     client: ReportClientResponse | None
     # By name.
     tags: list[ReportTagResponse]
@@ -184,6 +186,8 @@ class ReportEntryResponse(BaseModel):
             user=ReportUserResponse.of(entry.user),
             description=entry.description,
             project=ReportProjectResponse.of(entry.project) if entry.project else None,
+            task_id=entry.task_id,
+            task_name=entry.task_name,
             client=ReportClientResponse.of(entry.client) if entry.client else None,
             tags=[ReportTagResponse.of(tag) for tag in entry.tags],
             billable=entry.billable,

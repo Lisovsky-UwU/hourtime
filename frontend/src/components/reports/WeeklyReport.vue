@@ -12,7 +12,7 @@ import { formatAmount } from '@/utils/money'
 import { parseDateKey, toDateKey } from '@/utils/period'
 
 /**
- * A week as a table: one row per project (or client), one column per day,
+ * A week as a table: one row per project, task or client, one column per day,
  * the way a paper timesheet is ruled. Empty cells stay empty rather than
  * printing zeros, so the days that were worked stand out.
  */
@@ -20,15 +20,18 @@ const { t, d, locale } = useI18n()
 const duration = useDuration()
 const report = useReportQuery()
 
-type Grouping = 'project' | 'client'
+type Grouping = 'project' | 'client' | 'task'
 
 const groupBy = computed<Grouping>({
-  get: () => (report.state.value.groupBy === 'client' ? 'client' : 'project'),
+  get: () => {
+    const group = report.state.value.groupBy
+    return group === 'client' || group === 'task' ? group : 'project'
+  },
   set: (value) => report.patch({ group: value }),
 })
 
 const groupOptions = computed(() =>
-  (['project', 'client'] as const).map((value) => ({ value, label: t(`reports.group.${value}`) })),
+  (['project', 'task', 'client'] as const).map((value) => ({ value, label: t(`reports.group.${value}`) })),
 )
 
 const { data, loading, error, load } = useReportData(

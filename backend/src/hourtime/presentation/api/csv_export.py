@@ -25,6 +25,7 @@ FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 GROUP_HEADERS: dict[ReportGrouping, str] = {
     "project": "Project",
+    "task": "Task",
     "client": "Client",
     "tag": "Tag",
     "description": "Description",
@@ -33,6 +34,7 @@ GROUP_HEADERS: dict[ReportGrouping, str] = {
 
 UNNAMED_GROUPS: dict[ReportGrouping, str] = {
     "project": "Without project",
+    "task": "Without task",
     "client": "Without client",
     "tag": "Without tags",
     "description": "Without description",
@@ -76,6 +78,7 @@ def _entry_row(entry: ReportEntry, zone: ZoneInfo) -> list[str]:
         _text(entry.user.name),
         _text(entry.description),
         _text(entry.project.name) if entry.project else "",
+        _text(entry.task_name or ""),
         _text(entry.client.name) if entry.client else "",
         ", ".join(_text(tag.name) for tag in entry.tags),
         "Yes" if entry.billable else "No",
@@ -96,6 +99,7 @@ async def detailed_csv(export: DetailedExport) -> AsyncIterator[str]:
             "Member",
             "Description",
             "Project",
+            "Task",
             "Client",
             "Tags",
             "Billable",

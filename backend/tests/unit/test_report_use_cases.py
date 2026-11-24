@@ -122,11 +122,13 @@ class TestCriteria:
             report_criteria(filters(timezone="Nowhere/Town"))
 
     def test_passes_the_filters_through(self) -> None:
-        project, tag = uuid4(), uuid4()
+        project, task, tag = uuid4(), uuid4(), uuid4()
         criteria = report_criteria(
             filters(
                 project_ids=[project],
                 without_project=True,
+                task_ids=[task],
+                without_task=True,
                 without_client=True,
                 tag_ids=[tag],
                 billable=False,
@@ -135,6 +137,8 @@ class TestCriteria:
         )
         assert criteria.project_ids == [project]
         assert criteria.without_project is True
+        assert criteria.task_ids == [task]
+        assert criteria.without_task is True
         assert criteria.client_ids == []
         assert criteria.without_client is True
         assert criteria.tag_ids == [tag]

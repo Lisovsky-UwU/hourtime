@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import { summary } from '@/api/reports'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ProjectDialog from '@/components/ProjectDialog.vue'
@@ -14,6 +15,7 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { toast } from '@/components/ui/toast'
 import { messageFor } from '@/composables/useApiError'
 import { useDuration } from '@/composables/useDuration'
+import { useReportData } from '@/composables/useReportData'
 import { useClientsStore } from '@/stores/clients'
 import { useProjectsStore } from '@/stores/projects'
 import { useTasksStore } from '@/stores/tasks'
@@ -23,7 +25,7 @@ import type { Project, Task } from '@/types'
 type Filter = 'active' | 'completed'
 
 const route = useRoute()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const projects = useProjectsStore()
 const tasks = useTasksStore()
 const clients = useClientsStore()
@@ -32,6 +34,37 @@ const duration = useDuration()
 
 const projectId = computed(() => String(route.params.projectId ?? ''))
 const project = computed(() => projects.find(projectId.value))
+const progressProjectId = computed(() => project.value?.id)
+const {
+  data: progress,
+  loading: progressLoading,
+  error: progressError,
+  load: loadProgress,
+} = useReportData(progressProjectId, async () => {
+  const id = progressProjectId.value
+  if (!id) return null
+  const report = await summary({ project_ids: [id] }, 'task', null)
+  return { projectId: id, seconds: new Map(report.groups.map((group) => [group.id, group.duration])) }
+})
+
+const progressReady = computed(
+  () => progress.value?.projectId === projectId.value && !progressLoading.value && !progressError.value,
+)
+const percentFormat = computed(() => new Intl.NumberFormat(locale.value, {
+  style: 'percent',
+  maximumFractionDigits: 1,
+}))
+
+function trackedSeconds(task: Task): number {
+  return progress.value?.seconds.get(task.id) ?? 0
+}
+
+function percent(seconds: number, estimate: number): string {
+  const text = percentFormat.value.format(seconds / estimate)
+  const full = percentFormat.value.format(1)
+  return seconds > estimate && text === full ? `>${full}` : text
+}
+
 const isArchived = computed(() => project.value?.archived ?? false)
 /** Tasks of an archived project are history: nothing may change them. */
 const canManage = computed(() => workspace.canManage && !isArchived.value)
@@ -214,44 +247,65 @@ watch(
         <p v-else class="muted">{{ t('tasks.emptyCompleted') }}</p>
       </div>
 
-      <table v-else class="sheet data-table">
-        <thead>
-          <tr>
-            <th scope="col">{{ t('tasks.name') }}</th>
-            <th scope="col" class="num-col">{{ t('tasks.estimate') }}</th>
-            <th v-if="canManage" scope="col" class="actions-col">
-              <span class="visually-hidden">{{ t('ui.more') }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="task in visible" :key="task.id" :data-completed="task.completed ? '' : undefined">
-            <td>
-              <button v-if="canManage" type="button" class="row-name" @click="openTask(task)">
-                <span v-if="task.completed" class="done-mark" aria-hidden="true">
-                  <AppIcon name="check" :size="14" />
+      <template v-else>
+        <div v-if="progressError" class="alert" role="alert">
+          <span>{{ t('tasks.progressFailed') }} {{ progressError }}</span>
+          <UiButton size="sm" @click="loadProgress">{{ t('common.retry') }}</UiButton>
+        </div>
+
+        <table class="sheet data-table" :aria-busy="progressLoading">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('tasks.name') }}</th>
+              <th scope="col" class="num-col">{{ t('tasks.estimate') }}</th>
+              <th scope="col" class="num-col">{{ t('tasks.tracked') }}</th>
+              <th v-if="canManage" scope="col" class="actions-col">
+                <span class="visually-hidden">{{ t('ui.more') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="task in visible" :key="task.id" :data-completed="task.completed ? '' : undefined">
+              <td>
+                <button v-if="canManage" type="button" class="row-name" @click="openTask(task)">
+                  <span v-if="task.completed" class="done-mark" aria-hidden="true">
+                    <AppIcon name="check" :size="14" />
+                  </span>
+                  <span class="row-name-text">{{ task.name }}</span>
+                </button>
+                <span v-else class="row-name">
+                  <span v-if="task.completed" class="done-mark" aria-hidden="true">
+                    <AppIcon name="check" :size="14" />
+                  </span>
+                  <span class="row-name-text">{{ task.name }}</span>
                 </span>
-                <span class="row-name-text">{{ task.name }}</span>
-              </button>
-              <span v-else class="row-name">
-                <span v-if="task.completed" class="done-mark" aria-hidden="true">
-                  <AppIcon name="check" :size="14" />
-                </span>
-                <span class="row-name-text">{{ task.name }}</span>
-              </span>
-            </td>
-            <td class="num-col num estimate">
-              {{ task.estimated_seconds ? duration(task.estimated_seconds) : '' }}
-            </td>
-            <td v-if="canManage" class="actions-col">
-              <UiDropdownMenu
-                :items="taskMenu(task)"
-                :label="t('tasks.actionsFor', { name: task.name })"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              </td>
+              <td class="num-col num estimate">
+                {{ task.estimated_seconds ? duration(task.estimated_seconds) : '' }}
+              </td>
+              <td class="num-col num">
+                <template v-if="progressReady">
+                  {{ duration(trackedSeconds(task)) }}
+                  <span
+                    v-if="task.estimated_seconds !== null"
+                    class="task-percent"
+                    :class="{ over: trackedSeconds(task) > task.estimated_seconds }"
+                  >
+                    {{ percent(trackedSeconds(task), task.estimated_seconds) }}
+                  </span>
+                </template>
+                <span v-else class="muted">{{ progressLoading ? t('common.loading') : '-' }}</span>
+              </td>
+              <td v-if="canManage" class="actions-col">
+                <UiDropdownMenu
+                  :items="taskMenu(task)"
+                  :label="t('tasks.actionsFor', { name: task.name })"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
     </template>
 
     <div v-else-if="!projects.loading" class="empty-state">
@@ -345,6 +399,24 @@ watch(
 .data-table tr[data-completed] .row-name-text,
 .data-table tr[data-completed] .estimate {
   color: var(--text-muted);
+}
+
+@media (width < 768px) {
+  .data-table th,
+  .data-table td {
+    padding-inline: 8px;
+  }
+}
+
+.task-percent {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.task-percent.over {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .done-mark {

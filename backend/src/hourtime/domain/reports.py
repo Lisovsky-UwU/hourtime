@@ -15,11 +15,10 @@ from pydantic import Field
 from hourtime.domain.billing import CENT
 from hourtime.domain.entities.base import Entity, UtcDatetime
 
-# What a summary can be grouped by; weekly rows only by the first two.
-ReportGrouping = Literal["project", "client", "tag", "description", "user"]
-WeeklyGrouping = Literal["project", "client"]
+ReportGrouping = Literal["project", "client", "task", "tag", "description", "user"]
+WeeklyGrouping = Literal["project", "client", "task"]
 
-DetailedSort = Literal["started_at", "duration", "description", "project"]
+DetailedSort = Literal["started_at", "duration", "description", "project", "task"]
 SortOrder = Literal["asc", "desc"]
 
 ZERO_AMOUNT = Decimal("0.00")
@@ -43,6 +42,8 @@ class ReportCriteria(Entity):
     started_before: UtcDatetime | None = None
     project_ids: list[UUID] = Field(default_factory=list)
     without_project: bool = False
+    task_ids: list[UUID] = Field(default_factory=list)
+    without_task: bool = False
     # "Without a client" also covers entries without a project.
     client_ids: list[UUID] = Field(default_factory=list)
     without_client: bool = False
@@ -83,7 +84,7 @@ class Totals(Entity):
 class GroupKey(Entity):
     """One group of a report and what it is shown as.
 
-    `id` is null for the "no project / no client / no tags" group and for
+    `id` is null for the "no project / no client / no task / no tags" group and for
     every description group, which are told apart by `name` instead.
     """
 
@@ -137,6 +138,8 @@ class ReportEntry(Entity):
     user: UserRef
     description: str
     project: ProjectRef | None = None
+    task_id: UUID | None = None
+    task_name: str | None = None
     client: ClientRef | None = None
     # Ordered by name.
     tags: list[TagRef] = Field(default_factory=list)

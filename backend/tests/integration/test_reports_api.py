@@ -572,6 +572,8 @@ class TestDetailed:
                     "user": me,
                     "description": "Planning",
                     "project": {"id": project["id"], "name": "hourtime", "color": "#2f6f4e"},
+                    "task_id": None,
+                    "task_name": None,
                     "client": {"id": acme["id"], "name": "Acme"},
                     "tags": [
                         {"id": alpha["id"], "name": "Alpha"},
@@ -588,6 +590,8 @@ class TestDetailed:
                     "user": me,
                     "description": "",
                     "project": None,
+                    "task_id": None,
+                    "task_name": None,
                     "client": None,
                     "tags": [],
                     "billable": False,
@@ -760,6 +764,7 @@ class TestCsv:
                 "Member",
                 "Description",
                 "Project",
+                "Task",
                 "Client",
                 "Tags",
                 "Billable",
@@ -776,6 +781,7 @@ class TestCsv:
                 EMAIL,
                 'Fix, "quoted" и кириллица',
                 "Сайт",
+                "",
                 "Acme",
                 "Alpha, zeta",
                 "Yes",
@@ -791,6 +797,7 @@ class TestCsv:
             [
                 EMAIL,
                 "'=1+1",
+                "",
                 "",
                 "",
                 "",
@@ -899,6 +906,7 @@ class TestValidation:
             ("detailed", {"offset": -1}),
             ("summary", {"start_date": "03.02.2025", "end_date": "2025-02-03"}),
             ("summary", {"project_ids": "not-a-uuid"}),
+            ("summary", {"task_ids": "not-a-uuid"}),
         ],
     )
     async def test_bad_parameters(
@@ -947,3 +955,119 @@ class TestTeam:
         listed = await client.get(f"/workspaces/{workspace}/time-entries", headers=member)
         assert [item["id"] for item in listed.json()["items"]] == [theirs.json()["id"]]
         assert mine["id"] not in {item["id"] for item in listed.json()["items"]}
+
+
+class TestTasks:
+    async def test_progress_and_period_totals(
+        self, client: httpx.AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        await set_timezone(client, "UTC")
+        workspace = (await client.get("/auth/me")).json()["default_workspace_id"]
+        project = await make(client, "/projects", name="Reports", color="#123456")
+        project_filter = {"project_ids": project["id"]}
+        task = await make(client, "/tasks", project_id=project["id"], name="Draft")
+        unused = await make(client, "/tasks", project_id=project["id"], name="Unused")
+        fields = {"project_id": project["id"], "task_id": task["id"]}
+        await add(client, "2025-02-02T23:45", "2025-02-03T00:00", **fields)
+        await add(client, "2025-02-03T00:00", "2025-02-03T01:00", **fields)
+        await add(client, "2025-02-10T00:00", "2025-02-10T00:10", **fields)
+        await add(client, "2025-02-03T09:00", "2025-02-03T09:10", project_id=project["id"])
+        assert (await client.post("/time-entries/start", json=fields)).status_code == 201
+
+        member = await other_user_headers(client)
+        foreign = await client.get(
+            "/reports/summary", params={"task_ids": task["id"], "group_by": "task"}, headers=member
+        )
+        assert foreign.status_code == 200, foreign.text
+        assert foreign.json()["groups"] == []
+        await join(client, workspace, member)
+        theirs = await client.post(
+            f"/workspaces/{workspace}/time-entries",
+            json={
+                "started_at": "2025-02-04T11:00:00Z",
+                "stopped_at": "2025-02-04T11:30:00Z",
+                **fields,
+            },
+            headers=member,
+        )
+        assert theirs.status_code == 201, theirs.text
+        assert (
+            await client.patch(f"/tasks/{task['id']}", json={"name": "Renamed"})
+        ).status_code == 200
+        assert (
+            await client.patch(f"/tasks/{task['id']}", json={"completed": True})
+        ).status_code == 200
+
+        summary = await report(client, "summary", {**project_filter, "group_by": "task"})
+        assert summary["by_day"] is None
+        assert summary["totals"]["duration"] == 7500
+        assert [(g["id"], g["name"], g["duration"]) for g in summary["groups"]] == [
+            (task["id"], "Renamed", 6900),
+            (None, None, 600),
+        ]
+        assert unused["id"] not in {g["id"] for g in summary["groups"]}
+
+        period = {**WEEK, **project_filter, "task_ids": task["id"], "without_task": True}
+        split = await report(
+            client, "summary", {**period, "group_by": "project", "subgroup_by": "task"}
+        )
+        detailed = await report(client, "detailed", period)
+        weekly = await report(client, "weekly", {**period, "group_by": "task"})
+        assert split["totals"] == detailed["totals"] == totals_without_days(weekly["totals"])
+        assert split["totals"]["duration"] == 6000
+        assert [(g["id"], g["duration"]) for g in split["groups"][0]["subgroups"]] == [
+            (task["id"], 5400),
+            (None, 600),
+        ]
+        assert [(row["id"], row["days"]) for row in weekly["rows"]] == [
+            (task["id"], [3600, 1800, 0, 0, 0, 0, 0]),
+            (None, [600, 0, 0, 0, 0, 0, 0]),
+        ]
+
+    async def test_filters_sort_and_csv(
+        self, client: httpx.AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        project = await make(client, "/projects", name="Reports", color="#123456")
+        alpha = await make(client, "/tasks", project_id=project["id"], name="alpha")
+        beta = await make(client, "/tasks", project_id=project["id"], name="Beta")
+        formula = await make(client, "/tasks", project_id=project["id"], name="=1+1")
+        for task in (alpha, beta, formula):
+            await add(
+                client,
+                "2025-02-03T09:00",
+                "2025-02-03T10:00",
+                project_id=project["id"],
+                task_id=task["id"],
+            )
+        await add(client, "2025-02-03T11:00", "2025-02-03T12:00")
+
+        params = [("task_ids", alpha["id"]), ("task_ids", beta["id"]), ("sort", "task")]
+        page = await report(client, "detailed", [*params, ("order", "asc")])
+        assert [(item["task_id"], item["task_name"]) for item in page["items"]] == [
+            (alpha["id"], "alpha"),
+            (beta["id"], "Beta"),
+        ]
+        params.append(("without_task", "true"))
+        page = await report(client, "detailed", params)
+        assert [item["task_name"] for item in page["items"]] == ["Beta", "alpha", None]
+
+        csv_filter = {"task_ids": formula["id"], "without_task": True}
+        _, detailed = await csv_rows(client, "detailed", csv_filter)
+        assert detailed[0][3] == "Task"
+        assert sorted(row[3] for row in detailed[1:]) == ["", "'=1+1"]
+
+        for grouping in ({"group_by": "task"}, {"group_by": "project", "subgroup_by": "task"}):
+            _, summary = await csv_rows(client, "summary", {**csv_filter, **grouping})
+            task_column = summary[0].index("Task")
+            assert sorted(row[task_column] for row in summary[1:]) == ["'=1+1", "Without task"]
+
+        assert (await client.delete(f"/tasks/{formula['id']}")).status_code == 204
+        no_task = await report(client, "detailed", {"without_task": True})
+        assert no_task["totals"]["entries"] == 2
+        assert {item["task_id"] for item in no_task["items"]} == {None}
+        assert {item["task_name"] for item in no_task["items"]} == {None}
+        assert any(item["project"] is not None for item in no_task["items"])
+        summary = await report(client, "summary", {"group_by": "task", "without_task": True})
+        assert [(g["id"], g["name"], g["duration"]) for g in summary["groups"]] == [
+            (None, None, 7200),
+        ]

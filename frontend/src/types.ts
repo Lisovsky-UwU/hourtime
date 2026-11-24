@@ -199,6 +199,8 @@ export interface DetailedReportItem {
   user: { id: string; name: string }
   description: string
   project: { id: string; name: string; color: string } | null
+  task_id: string | null
+  task_name: string | null
   client: { id: string; name: string } | null
   tags: { id: string; name: string }[]
   billable: boolean

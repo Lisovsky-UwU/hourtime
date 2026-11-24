@@ -28,6 +28,7 @@ from hourtime.infrastructure.db.models import (
     ClientModel,
     ProjectModel,
     TagModel,
+    TaskModel,
     TimeEntryModel,
     TimeEntryTagModel,
     UserModel,
@@ -65,6 +66,10 @@ def _filters(criteria: ReportCriteria) -> list[ColumnElement[bool]]:
         _matching_any(
             (bool(criteria.project_ids), entry.project_id.in_(criteria.project_ids)),
             (criteria.without_project, entry.project_id.is_(None)),
+        ),
+        _matching_any(
+            (bool(criteria.task_ids), TaskModel.id.in_(criteria.task_ids)),
+            (criteria.without_task, TaskModel.id.is_(None)),
         ),
         _matching_any(
             (bool(criteria.client_ids), ProjectModel.client_id.in_(criteria.client_ids)),
@@ -115,6 +120,8 @@ def _entries(criteria: ReportCriteria) -> sa.Subquery:
             entry.project_id,
             ProjectModel.name.label("project_name"),
             ProjectModel.color.label("project_color"),
+            TaskModel.id.label("task_id"),
+            TaskModel.name.label("task_name"),
             ClientModel.id.label("client_id"),
             ClientModel.name.label("client_name"),
             seconds.label("duration"),
@@ -126,6 +133,14 @@ def _entries(criteria: ReportCriteria) -> sa.Subquery:
         .join(UserModel, UserModel.id == entry.user_id)
         .outerjoin(ProjectModel, ProjectModel.id == entry.project_id)
         .outerjoin(ClientModel, ClientModel.id == ProjectModel.client_id)
+        .outerjoin(
+            TaskModel,
+            sa.and_(
+                TaskModel.id == entry.task_id,
+                TaskModel.project_id == ProjectModel.id,
+                ProjectModel.workspace_id == entry.workspace_id,
+            ),
+        )
         .where(*_filters(criteria))
         .subquery("entries")
     )
@@ -155,6 +170,8 @@ def _key_columns(
                 "color": entries.c.project_color,
                 "client_name": entries.c.client_name,
             }
+        case "task":
+            return {"id": entries.c.task_id, "name": entries.c.task_name}
         case "client":
             return {"id": entries.c.client_id, "name": entries.c.client_name}
         case "tag":
@@ -285,6 +302,7 @@ class SqlReportRepository(ReportRepository):
             "duration": entries.c.duration,
             "description": sa.func.lower(entries.c.description),
             "project": sa.func.lower(entries.c.project_name),
+            "task": sa.func.lower(entries.c.task_name),
         }[sort]
         primary = sort_by.asc() if order == "asc" else sort_by.desc()
         statement = (
@@ -327,6 +345,8 @@ class SqlReportRepository(ReportRepository):
             user=UserRef(id=row.user_id, name=row.user_name),
             description=row.description,
             project=project,
+            task_id=row.task_id,
+            task_name=row.task_name,
             client=client,
             tags=tags,
             billable=row.billable,

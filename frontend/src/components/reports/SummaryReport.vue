@@ -39,7 +39,7 @@ function money(amount: string): string {
 }
 
 const groupOptions = computed(() =>
-  (['project', 'client', 'tag', 'description', 'user'] as const)
+  (['project', 'task', 'client', 'tag', 'description', 'user'] as const)
     .filter((value) => value !== 'user' || workspace.isTeam)
     .map((value) => ({ value, label: t(`reports.group.${value}`) })),
 )
