@@ -9,6 +9,32 @@
 
 import { parseDurationText } from './duration.ts'
 
+export type Grouping = 'project' | 'client' | 'description' | 'task'
+
+export interface Row {
+  key: string
+  projectId: string | null
+  clientId: string | null
+  taskId: string | null
+  description: string
+}
+
+export function timesheetRow(
+  grouping: Grouping,
+  projectId: string | null,
+  taskId: string | null,
+  description: string,
+  clientId: string | null = null,
+): Row {
+  if (grouping === 'client') {
+    return { key: `c:${clientId ?? ''}`, projectId: null, clientId, taskId: null, description: '' }
+  }
+  const text = grouping === 'description' ? description : ''
+  const task = grouping === 'task' ? taskId : null
+  const key = grouping === 'task' ? `t:${projectId ?? ''}:${task ?? ''}` : `p:${projectId ?? ''}\n${text}`
+  return { key, projectId, clientId: null, taskId: task, description: text }
+}
+
 export interface CellEntry {
   id: string
   started_at: string
@@ -19,6 +45,16 @@ export type CellChange =
   | { kind: 'create'; startedAt: number; stoppedAt: number }
   | { kind: 'shorten'; id: string; stoppedAt: number }
   | { kind: 'delete'; id: string }
+
+export function newCellEntry(row: Row, change: Extract<CellChange, { kind: 'create' }>) {
+  return {
+    started_at: new Date(change.startedAt).toISOString(),
+    stopped_at: new Date(change.stoppedAt).toISOString(),
+    project_id: row.projectId,
+    task_id: row.taskId,
+    description: row.description,
+  }
+}
 
 const HOUR_MS = 3_600_000
 const DAY_SECONDS = 24 * 3600

@@ -7,6 +7,7 @@ import * as entriesApi from '@/api/timeEntries'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ProjectPicker from '@/components/ProjectPicker.vue'
+import ProjectTaskPicker from '@/components/ProjectTaskPicker.vue'
 import TimesheetCell from '@/components/timesheet/TimesheetCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
@@ -20,20 +21,20 @@ import { useDuration } from '@/composables/useDuration'
 import { useClientsStore } from '@/stores/clients'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useProjectsStore } from '@/stores/projects'
+import { useTasksStore } from '@/stores/tasks'
 import { useTimerStore } from '@/stores/timer'
 import type { TimeEntry } from '@/types'
 import { localDayKey } from '@/utils/datetime'
 import { addDays, formatPeriod, isDateKey, parseDateKey, toDateKey, weekOf } from '@/utils/period'
 import { serverNow } from '@/utils/serverTime'
-import type { CellChange, CellEntry } from '@/utils/timesheet'
-import { planCellChange } from '@/utils/timesheet'
+import type { CellChange, CellEntry, Grouping, Row } from '@/utils/timesheet'
+import { newCellEntry, planCellChange, timesheetRow } from '@/utils/timesheet'
 
 /**
- * A week as a paper timesheet: one row per project (or client, or project and
- * description), one column per day, and the day's total typed straight into
- * the cell. Days are the browser's, like the timer and the calendar; an entry
- * counts on the day it started. Rows by client are only for reading: a new
- * entry there would have no project to go to.
+ * A week as a paper timesheet: one column per day, grouped rows, and the
+ * day's total typed straight into the cell. Like in the timer and calendar,
+ * entries count on their start day in the browser's time zone. Client rows
+ * are only for reading: a new entry there would have no project to go to.
  */
 const PAGE_SIZE = 200
 
@@ -43,6 +44,7 @@ const router = useRouter()
 const preferences = usePreferencesStore()
 const projects = useProjectsStore()
 const clients = useClientsStore()
+const tasks = useTasksStore()
 const timer = useTimerStore()
 const duration = useDuration()
 
@@ -57,7 +59,7 @@ const days = computed(() =>
 const today = ref(toDateKey(new Date()))
 const showsToday = computed(() => days.value.includes(today.value))
 
-type Grouping = 'project' | 'client' | 'description'
+const groupings = ['project', 'client', 'description', 'task'] as const
 
 /** Defaults are left out of the URL, as in the reports and the calendar. */
 function setQuery(key: string, value: string | null) {
@@ -70,13 +72,13 @@ function setQuery(key: string, value: string | null) {
 const grouping = computed<Grouping>({
   get: () => {
     const value = route.query.group
-    return value === 'client' || value === 'description' ? value : 'project'
+    return groupings.find((option) => option === value) ?? 'project'
   },
   set: (value) => setQuery('group', value === 'project' ? null : value),
 })
 
 const groupOptions = computed(() =>
-  (['project', 'client', 'description'] as const).map((value) => ({
+  groupings.map((value) => ({
     value,
     label: t(`reports.group.${value}`),
   })),
@@ -153,22 +155,9 @@ onUnmounted(() => {
 
 // ---------------------------------------------------------------- rows
 
-interface Row {
-  key: string
-  /** Null both for "without project" and in rows by client. */
-  projectId: string | null
-  clientId: string | null
-  /** Only in rows by description; new entries of other rows get none. */
-  description: string
-}
-
-function rowOf(projectId: string | null, description: string): Row {
-  if (grouping.value === 'client') {
-    const clientId = projects.find(projectId)?.client_id ?? null
-    return { key: `c:${clientId ?? ''}`, projectId: null, clientId, description: '' }
-  }
-  const text = grouping.value === 'description' ? description : ''
-  return { key: `p:${projectId ?? ''}\n${text}`, projectId, clientId: null, description: text }
+function rowOf(projectId: string | null, taskId: string | null, description: string): Row {
+  const clientId = grouping.value === 'client' ? projects.find(projectId)?.client_id : null
+  return timesheetRow(grouping.value, projectId, taskId, description, clientId)
 }
 
 const editable = computed(() => grouping.value !== 'client')
@@ -178,11 +167,25 @@ const shown = computed(() =>
   items.value.map((entry) => (entry.id === timer.entry?.id ? timer.entry : entry)),
 )
 
+watch(
+  [grouping, shown],
+  ([group, entries]) => {
+    if (group !== 'task') return
+    const projectIds = new Set(
+      entries.filter((entry) => entry.task_id).map((entry) => entry.project_id),
+    )
+    for (const id of projectIds) {
+      if (id) void tasks.load(id).catch(() => {})
+    }
+  },
+  { immediate: true },
+)
+
 /** Entries by row, then by day. */
 const cells = computed(() => {
   const byRow = new Map<string, Map<string, TimeEntry[]>>()
   for (const entry of shown.value) {
-    const { key } = rowOf(entry.project_id, entry.description)
+    const { key } = rowOf(entry.project_id, entry.task_id, entry.description)
     const row = byRow.get(key) ?? new Map<string, TimeEntry[]>()
     const day = localDayKey(entry.started_at)
     row.set(day, [...(row.get(day) ?? []), entry])
@@ -198,16 +201,18 @@ const rows = computed<Row[]>(() => {
   const added = new Set(addedRows.value.map((row) => row.key))
   const fromEntries = new Map<string, Row>()
   for (const entry of shown.value) {
-    const row = rowOf(entry.project_id, entry.description)
+    const row = rowOf(entry.project_id, entry.task_id, entry.description)
     if (!added.has(row.key)) fromEntries.set(row.key, row)
   }
   // Rows without a project or client have no name and come first.
   const name = (row: Row) =>
     (grouping.value === 'client' ? clients.find(row.clientId) : projects.find(row.projectId))
       ?.name ?? ''
+  const taskName = (row: Row) => tasks.find(row.taskId)?.name ?? ''
   const sorted = [...fromEntries.values()].sort(
     (a, b) =>
       name(a).localeCompare(name(b), locale.value) ||
+      taskName(a).localeCompare(taskName(b), locale.value) ||
       a.description.localeCompare(b.description, locale.value),
   )
   return [...sorted, ...addedRows.value]
@@ -244,12 +249,22 @@ function rowName(row: Row): string {
   if (grouping.value === 'client') {
     return clients.find(row.clientId)?.name ?? t('reports.without.client')
   }
+  if (grouping.value === 'task') {
+    if (!row.taskId) return t('reports.without.task')
+    return tasks.find(row.taskId)?.name ?? t('timesheet.taskUnavailable')
+  }
+  return projectName(row)
+}
+
+function projectName(row: Row): string {
   return projects.find(row.projectId)?.name ?? t('timer.noProject')
 }
 
 function cellLabel(row: Row, day: string): string {
   return t('timesheet.cellLabel', {
-    row: [rowName(row), row.description].filter(Boolean).join(', '),
+    row: [rowName(row), grouping.value === 'task' ? projectName(row) : row.description]
+      .filter(Boolean)
+      .join(', '),
     day: d(parseDateKey(day), 'weekdayYear'),
   })
 }
@@ -267,14 +282,17 @@ function answer(ok: boolean) {
   confirming.value = null
 }
 
+function increaseBlocked(row: Row): string | undefined {
+  if (projects.find(row.projectId)?.archived) return t('timesheet.archivedNoIncrease')
+  if (!row.taskId) return
+  const task = tasks.find(row.taskId)
+  if (!task) return t('timesheet.taskUnavailableNoIncrease')
+  if (task.completed) return t('timesheet.completedNoIncrease')
+}
+
 async function apply(row: Row, change: CellChange) {
   if (change.kind === 'create') {
-    const created = await entriesApi.create({
-      started_at: new Date(change.startedAt).toISOString(),
-      stopped_at: new Date(change.stoppedAt).toISOString(),
-      project_id: row.projectId,
-      description: row.description,
-    })
+    const created = await entriesApi.create(newCellEntry(row, change))
     items.value = [...items.value, created]
   } else if (change.kind === 'shorten') {
     const saved = await entriesApi.update(change.id, {
@@ -308,6 +326,13 @@ function commitFor(row: Row, day: string) {
       toast.error(t('timesheet.noRoom'))
       return false
     }
+    if (plan[0]?.kind === 'create') {
+      const reason = increaseBlocked(row)
+      if (reason) {
+        toast.error(reason)
+        return false
+      }
+    }
     const deletes = plan.filter((change) => change.kind === 'delete').length
     if (deletes > 0 && !(await askToDelete(deletes))) return false
 
@@ -331,16 +356,18 @@ function isRunning(row: Row, day: string): boolean {
 
 const adding = ref(false)
 const newProject = ref<string | null>(null)
+const newTask = ref<string | null>(null)
 const newDescription = ref('')
 
 function startAdding() {
   newProject.value = null
+  newTask.value = null
   newDescription.value = ''
   adding.value = true
 }
 
 async function addRow() {
-  const row = rowOf(newProject.value, newDescription.value.trim())
+  const row = rowOf(newProject.value, newTask.value, newDescription.value.trim())
   if (!rows.value.some((existing) => existing.key === row.key))
     addedRows.value = [...addedRows.value, row]
   adding.value = false
@@ -443,9 +470,9 @@ watch(grouping, () => {
                       :style="{ background: projects.find(row.projectId)?.color ?? 'transparent' }"
                       :data-none="row.projectId ? undefined : ''"
                     />
-                    <span :class="{ muted: !(row.projectId ?? row.clientId) }">{{
-                      rowName(row)
-                    }}</span>
+                    <span
+                      :class="{ muted: grouping === 'task' ? !row.taskId : !(row.projectId ?? row.clientId) }"
+                    >{{ rowName(row) }}</span>
                   </span>
                   <span
                     v-if="grouping === 'description'"
@@ -453,6 +480,12 @@ watch(grouping, () => {
                     :class="{ muted: !row.description }"
                   >
                     {{ row.description || t('timer.noDescription') }}
+                  </span>
+                  <span v-else-if="grouping === 'task'" class="row-description">
+                    {{ projectName(row) }}
+                  </span>
+                  <span v-if="increaseBlocked(row)" class="row-description">
+                    {{ increaseBlocked(row) }}
                   </span>
                 </span>
               </th>
@@ -466,7 +499,12 @@ watch(grouping, () => {
                 <TimesheetCell
                   :seconds="secondsOf(entriesOf(row, day))"
                   :label="cellLabel(row, day)"
-                  :readonly="!editable || day > today || isRunning(row, day)"
+                  :readonly="
+                    !editable ||
+                    day > today ||
+                    isRunning(row, day) ||
+                    (!!increaseBlocked(row) && entriesOf(row, day).length === 0)
+                  "
                   :running="isRunning(row, day)"
                   :commit="commitFor(row, day)"
                 />
@@ -477,7 +515,12 @@ watch(grouping, () => {
             <tr v-if="editable" class="add-row">
               <td :colspan="days.length + 2">
                 <form v-if="adding" class="add-form" @submit.prevent="addRow">
-                  <ProjectPicker v-model="newProject" />
+                  <ProjectTaskPicker
+                    v-if="grouping === 'task'"
+                    v-model:project-id="newProject"
+                    v-model:task-id="newTask"
+                  />
+                  <ProjectPicker v-else v-model="newProject" />
                   <UiInput
                     v-if="grouping === 'description'"
                     v-model="newDescription"

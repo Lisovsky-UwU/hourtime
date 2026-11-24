@@ -25,11 +25,16 @@ still counts from the moment it actually started.
   instance is meant to face the open internet.
 - **Projects** — a name and a colour, either from the preset palette or picked
   freely. Archive one to keep its history without it cluttering the picker.
+- **Tasks** - each project has an active and completed task list. Members can
+  create tasks; admins can edit, complete, reopen and delete them. The project
+  page compares estimates with completed time from the whole workspace.
 - **Timer** — one running entry at a time, with an adjustable start time.
 - **Entries** — a flat list where the comment, project, start and end of every
-  entry can be edited or deleted.
-- **Localisation** — every string goes through `vue-i18n`; English is the only
-  language shipped so far.
+  entry can be edited or deleted. Pick a task when tracking or editing time.
+- **Timesheet and reports** - group the personal timesheet by task to log time
+  directly against it. Team reports can filter by task, group by task and
+  export task data to CSV.
+- **Localisation** - English and Russian via `vue-i18n`.
 
 ## Stack
 

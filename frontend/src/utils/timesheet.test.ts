@@ -2,7 +2,61 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseDuration, planCellChange } from './timesheet.ts'
+import { newCellEntry, parseDuration, planCellChange, timesheetRow } from './timesheet.ts'
+
+test('task rows separate task IDs and keep entries without a task apart by project', () => {
+  const row = (projectId: string | null, taskId: string | null, description = '') =>
+    timesheetRow('task', projectId, taskId, description)
+  const keys = [
+    row('p1', 't1').key,
+    row('p1', 't2').key,
+    row('p1', null).key,
+    row('p2', null).key,
+    row(null, null).key,
+  ]
+  assert.equal(new Set(keys).size, keys.length)
+  assert.deepEqual(row('p1', 't1', 'another description'), row('p1', 't1'))
+})
+
+test('project, description and client rows do not split mixed tasks', () => {
+  for (const group of ['project', 'description', 'client'] as const) {
+    const row = (taskId: string | null) => timesheetRow(group, 'p1', taskId, 'same work', 'c1')
+    assert.deepEqual(row('t1'), row('t2'))
+    assert.deepEqual(row('t1'), row(null))
+    assert.equal(row('t1').taskId, null)
+  }
+  assert.notEqual(
+    timesheetRow('description', 'p1', 't1', 'first').key,
+    timesheetRow('description', 'p1', 't1', 'second').key,
+  )
+})
+
+test('new time gets the row task only when grouped by task', () => {
+  const started_at = '2026-10-12T09:00:00.000Z'
+  const stopped_at = '2026-10-12T10:00:00.000Z'
+  const [change] = planCellChange([], 3600, {
+    dayStart: Date.parse('2026-10-12T00:00:00Z'),
+    dayEnd: Date.parse('2026-10-13T00:00:00Z'),
+    lastEnd: null,
+    now: Date.parse('2026-10-13T00:00:00Z'),
+  }) ?? []
+  assert.ok(change?.kind === 'create')
+  for (const [group, task, expectedTask, description] of [
+    ['task', 't1', 't1', ''],
+    ['task', null, null, ''],
+    ['project', 't1', null, ''],
+    ['description', 't1', null, 'work'],
+  ] as const) {
+    const row = timesheetRow(group, 'p1', task, 'work')
+    assert.deepEqual(newCellEntry(row, change), {
+      started_at,
+      stopped_at,
+      project_id: 'p1',
+      task_id: expectedTask,
+      description,
+    })
+  }
+})
 
 test('parseDuration', () => {
   assert.equal(parseDuration(''), 0)
