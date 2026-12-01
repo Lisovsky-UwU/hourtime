@@ -31,6 +31,8 @@ withDefaults(
   }>(),
   { align: 'end' },
 )
+
+const emit = defineEmits<{ closeAutoFocus: [Event] }>()
 </script>
 
 <template>
@@ -41,7 +43,13 @@ withDefaults(
       </slot>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent class="ui-floating" :align="align" :side-offset="6" :collision-padding="8">
+      <DropdownMenuContent
+        class="ui-floating"
+        :align="align"
+        :side-offset="6"
+        :collision-padding="8"
+        @close-auto-focus="emit('closeAutoFocus', $event)"
+      >
         <template v-for="(item, index) in items" :key="index">
           <DropdownMenuSeparator v-if="item === 'separator'" class="ui-menu-separator" />
           <DropdownMenuItem

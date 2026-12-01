@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { DateValue } from '@internationalized/date'
 import { parseDate } from '@internationalized/date'
 import {
+  DatePickerAnchor,
   DatePickerCalendar,
   DatePickerCell,
   DatePickerCellTrigger,
@@ -40,7 +41,7 @@ const props = defineProps<{
   /** Earliest allowed date, `YYYY-MM-DD`. */
   min?: string
 }>()
-const emit = defineEmits<{ change: [string] }>()
+const emit = defineEmits<{ change: [string]; closeAutoFocus: [Event] }>()
 
 const { t, locale } = useI18n()
 const preferences = usePreferencesStore()
@@ -66,7 +67,7 @@ function update(date: DateValue | undefined) {
 </script>
 
 <template>
-  <div class="ui-date">
+  <div :class="{ 'ui-date': !$slots.anchor }">
     <DatePickerRoot
       v-model:open="open"
       :model-value="value"
@@ -75,10 +76,14 @@ function update(date: DateValue | undefined) {
       :week-starts-on="weekStartsOn"
       weekday-format="short"
       fixed-weeks
+      :prevent-deselect="!!$slots.anchor"
       close-on-select
       @update:model-value="update"
     >
-      <DatePickerField v-slot="{ segments }" class="ui-date-field num" :aria-label="label">
+      <DatePickerAnchor v-if="$slots.anchor" as-child>
+        <slot name="anchor" />
+      </DatePickerAnchor>
+      <DatePickerField v-else v-slot="{ segments }" class="ui-date-field num" :aria-label="label">
         <template v-for="item in segments" :key="item.part">
           <DatePickerInput v-if="item.part === 'literal'" :part="item.part" class="ui-date-literal">
             {{ item.value }}
@@ -94,9 +99,11 @@ function update(date: DateValue | undefined) {
 
       <DatePickerContent
         class="ui-floating ui-calendar"
-        align="start"
+        :aria-label="label"
+        :align="$slots.anchor ? 'end' : 'start'"
         :side-offset="6"
         :collision-padding="8"
+        @close-auto-focus="emit('closeAutoFocus', $event)"
       >
         <DatePickerCalendar v-slot="{ weekDays, grid }">
           <DatePickerHeader class="ui-calendar-header">

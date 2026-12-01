@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { EntryPatch } from '@/api/timeEntries'
@@ -134,18 +134,26 @@ watch(billable, (value) => {
 })
 
 const datePickerOpen = ref(false)
+const menuAnchor = useTemplateRef('menuAnchor')
+let dateRequested = false
 
-/**
- * On phones the date field is hidden for room; the menu opens its calendar.
- * Waits for the menu to close first: closing hands focus back to the menu
- * button, which would shut a calendar opened any earlier.
- */
-function pickDate() {
-  window.setTimeout(() => (datePickerOpen.value = true), 150)
+function openRequestedDatePicker(event: Event) {
+  if (!dateRequested) return
+  dateRequested = false
+  // Let the calendar take focus as the menu closes.
+  event.preventDefault()
+  datePickerOpen.value = true
+}
+
+function restoreMenuFocus(event: Event) {
+  const active = document.activeElement
+  if (active === document.body || (event.target instanceof Node && event.target.contains(active))) {
+    menuAnchor.value?.querySelector('button')?.focus()
+  }
 }
 
 const menu = computed<MenuEntry[]>(() => [
-  { label: t('entries.changeDate'), icon: 'calendar', select: pickDate },
+  { label: t('entries.changeDate'), icon: 'calendar', select: () => (dateRequested = true) },
   {
     label: t('entries.duplicate'),
     icon: 'copy',
@@ -185,30 +193,20 @@ const menu = computed<MenuEntry[]>(() => [
       <BillableToggle v-model="billable" />
     </span>
 
-    <span class="when">
-      <UiDatePicker
-        v-model="startDate"
-        v-model:open="datePickerOpen"
-        class="date"
-        :data-open="datePickerOpen ? '' : undefined"
-        :label="t('entries.edit.date')"
-        @change="commitTimes"
+    <span class="times">
+      <TimeField
+        v-model="startTime"
+        :aria-label="t('entries.edit.startedAt')"
+        @commit="commitTimes"
       />
-      <span class="times">
-        <TimeField
-          v-model="startTime"
-          :aria-label="t('entries.edit.startedAt')"
-          @commit="commitTimes"
-        />
-        <span class="dash" aria-hidden="true">-</span>
-        <TimeField
-          v-if="endTime"
-          v-model="endTime"
-          :aria-label="t('entries.edit.stoppedAt')"
-          @commit="commitTimes"
-        />
-        <span v-else class="running-label">{{ t('entries.running') }}</span>
-      </span>
+      <span class="dash" aria-hidden="true">-</span>
+      <TimeField
+        v-if="endTime"
+        v-model="endTime"
+        :aria-label="t('entries.edit.stoppedAt')"
+        @commit="commitTimes"
+      />
+      <span v-else class="running-label">{{ t('entries.running') }}</span>
     </span>
 
     <span class="duration num">
@@ -226,12 +224,24 @@ const menu = computed<MenuEntry[]>(() => [
       />
     </span>
 
-    <span class="menu">
-      <UiDropdownMenu
-        :items="menu"
-        :label="t('entries.actionsFor', { name: description || t('timer.noDescription') })"
-      />
-    </span>
+    <UiDatePicker
+      v-model="startDate"
+      v-model:open="datePickerOpen"
+      class="calendar-menu"
+      :label="t('entries.edit.date')"
+      @change="commitTimes"
+      @close-auto-focus="restoreMenuFocus"
+    >
+      <template #anchor>
+        <span ref="menuAnchor" class="menu" :data-calendar-open="datePickerOpen ? '' : undefined">
+          <UiDropdownMenu
+            :items="menu"
+            :label="t('entries.actionsFor', { name: description || t('timer.noDescription') })"
+            @close-auto-focus="openRequestedDatePicker"
+          />
+        </span>
+      </template>
+    </UiDatePicker>
 
     <p v-if="error" class="row-error" role="alert">{{ error }}</p>
   </li>
@@ -241,11 +251,9 @@ const menu = computed<MenuEntry[]>(() => [
 .entry {
   position: relative;
   display: grid;
-  /* Fixed side columns, so projects and times line up from row to row. The
-     date has a column of its own: sharing one with the times, a long time
-     range pushed it over the project. */
-  grid-template-columns: minmax(0, 1fr) 220px 44px 36px 116px 160px 64px 36px 36px;
-  grid-template-areas: 'description project tags billable date times duration continue menu';
+  /* Fixed side columns, so projects and times line up from row to row. */
+  grid-template-columns: minmax(0, 1fr) 220px 44px 36px 160px 64px 36px 36px;
+  grid-template-areas: 'description project tags billable times duration continue menu';
   align-items: center;
   column-gap: 8px;
   padding: 6px 8px 6px 8px;
@@ -294,8 +302,7 @@ const menu = computed<MenuEntry[]>(() => [
   opacity: 1;
 }
 
-/* Only a wrapper for the phone layout; on wide screens its parts sit in the grid. */
-.when {
+.calendar-menu {
   display: contents;
 }
 
@@ -322,47 +329,6 @@ const menu = computed<MenuEntry[]>(() => [
   color: var(--live);
   font-size: var(--text-xs);
   font-weight: 500;
-}
-
-/* The day heading already says the date; the field only matters when moving
-   an entry to another day, so it shows up on hover or focus. */
-.date {
-  grid-area: date;
-  justify-self: end;
-  max-width: 100%;
-  height: var(--control-h-sm);
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  font-variation-settings: 'SHRP' 100;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease);
-}
-
-.entry:hover .date,
-.date:focus-within,
-.date[data-open] {
-  opacity: 1;
-}
-
-@media (width < 900px) {
-  /* Brought back on screen while in use from the menu. */
-  .entry .date:focus-within,
-  .entry .date[data-open] {
-    position: static;
-    width: auto;
-    height: var(--control-h-sm);
-    clip-path: none;
-  }
-}
-
-.date:hover {
-  border-color: var(--border);
 }
 
 .duration {
@@ -399,6 +365,7 @@ const menu = computed<MenuEntry[]>(() => [
 
 .entry:hover :is(.continue, .menu),
 .entry:focus-within :is(.continue, .menu),
+.menu[data-calendar-open],
 .menu:has([data-state='open']) {
   opacity: 1;
 }
@@ -415,7 +382,6 @@ const menu = computed<MenuEntry[]>(() => [
 }
 
 @media (hover: none) {
-  .date,
   .tags[data-empty],
   .billable[data-off],
   .continue,
@@ -472,26 +438,14 @@ const menu = computed<MenuEntry[]>(() => [
     flex: 0 0 auto;
   }
 
-  .when {
+  .times {
     order: 5;
     flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
   }
 
   .row-error {
     order: 6;
     flex-basis: 100%;
-  }
-
-  .date {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 </style>
