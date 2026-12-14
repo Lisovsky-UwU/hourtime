@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 import { useAuthStore } from '@/stores/auth'
-import type { DurationFormat } from '@/types'
+import type { DurationFormat, EntryGrouping } from '@/types'
 import type { HourCycle } from '@/utils/timeOfDay'
 import { detectHourCycle } from '@/utils/timeOfDay'
 
@@ -42,10 +42,8 @@ function applyTheme(theme: Theme) {
 }
 
 /**
- * Display preferences. Theme and sidebar belong to this browser. Hour cycle,
- * week start and duration format come from the profile, so every device shows
- * the same numbers; they are read-only here - change them with
- * `auth.updateProfile`.
+ * Theme and sidebar belong to this browser. Tracking preferences are shared
+ * across devices through the profile; change them with `auth.updateProfile`.
  */
 export const usePreferencesStore = defineStore('preferences', () => {
   const auth = useAuthStore()
@@ -61,6 +59,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const weekStart = computed(() => auth.user?.week_start ?? 1)
   const durationFormat = computed<DurationFormat>(() => auth.user?.duration_format ?? 'classic')
 
+  const entryGrouping = computed<EntryGrouping>(() => auth.user?.entry_grouping ?? 'consecutive')
+
   watch(sidebarCollapsed, (value) => write(SIDEBAR_KEY, value ? '1' : '0'))
   watch(calendarZoom, (value) => write(CALENDAR_ZOOM_KEY, String(value)))
 
@@ -73,5 +73,5 @@ export const usePreferencesStore = defineStore('preferences', () => {
     { immediate: true },
   )
 
-  return { theme, sidebarCollapsed, calendarZoom, hourCycle, weekStart, durationFormat }
+  return { theme, sidebarCollapsed, calendarZoom, hourCycle, weekStart, durationFormat, entryGrouping }
 })

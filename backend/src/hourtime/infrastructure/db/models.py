@@ -51,6 +51,9 @@ class UserModel(Base):
         sa.String(16), nullable=False, server_default="classic"
     )
     hour_cycle: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, server_default="24")
+    entry_grouping: Mapped[str] = mapped_column(
+        sa.String(16), nullable=False, server_default="consecutive"
+    )
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
 

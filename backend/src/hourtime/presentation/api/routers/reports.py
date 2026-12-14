@@ -56,6 +56,15 @@ def report_filters(
     description: Annotated[str, Query(max_length=DESCRIPTION_MAX_LENGTH)] = "",
     # Members to report on; none means the whole workspace.
     user_ids: Annotated[list[UUID] | None, Query()] = None,
+    exclude_project_ids: Annotated[list[UUID] | None, Query()] = None,
+    exclude_without_project: Annotated[bool, Query()] = False,
+    exclude_task_ids: Annotated[list[UUID] | None, Query()] = None,
+    exclude_without_task: Annotated[bool, Query()] = False,
+    exclude_client_ids: Annotated[list[UUID] | None, Query()] = None,
+    exclude_without_client: Annotated[bool, Query()] = False,
+    exclude_tag_ids: Annotated[list[UUID] | None, Query()] = None,
+    exclude_without_tags: Annotated[bool, Query()] = False,
+    exclude_user_ids: Annotated[list[UUID] | None, Query()] = None,
 ) -> ReportFiltersInput:
     return ReportFiltersInput(
         workspace_id=current.workspace_id,
@@ -71,6 +80,15 @@ def report_filters(
         without_client=without_client,
         tag_ids=tag_ids or [],
         without_tags=without_tags,
+        exclude_project_ids=exclude_project_ids or [],
+        exclude_without_project=exclude_without_project,
+        exclude_task_ids=exclude_task_ids or [],
+        exclude_without_task=exclude_without_task,
+        exclude_client_ids=exclude_client_ids or [],
+        exclude_without_client=exclude_without_client,
+        exclude_tag_ids=exclude_tag_ids or [],
+        exclude_without_tags=exclude_without_tags,
+        exclude_user_ids=exclude_user_ids or [],
         billable=billable,
         description=description,
     )

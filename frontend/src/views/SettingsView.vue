@@ -21,7 +21,7 @@ import type { Theme } from '@/stores/preferences'
 import { usePreferencesStore } from '@/stores/preferences'
 import { resetAccountData } from '@/stores/reset'
 import { useWorkspaceStore } from '@/stores/workspace'
-import type { DurationFormat, ProfilePatch } from '@/types'
+import type { DurationFormat, EntryGrouping, ProfilePatch } from '@/types'
 import { formatDuration } from '@/utils/duration'
 import { currencyOptions, parseRate, rateForInput } from '@/utils/money'
 import type { HourCycle } from '@/utils/timeOfDay'
@@ -75,6 +75,13 @@ const durationFormats = computed(() =>
   })),
 )
 
+const entryGroupingOptions = computed(() =>
+  (['all', 'consecutive', 'off'] as const).map((value) => ({
+    value,
+    label: t(`entryGrouping.${value}`),
+  })),
+)
+
 // Language names stay in their own language: a lost user looks for "Русский".
 const locales = SUPPORTED_LOCALES.map((value) => ({ value, label: LOCALE_NAMES[value] }))
 
@@ -111,6 +118,11 @@ const weekStart = computed({
 const durationFormat = computed({
   get: () => preferences.durationFormat,
   set: (value: DurationFormat) => void save({ duration_format: value }),
+})
+
+const entryGrouping = computed({
+  get: () => preferences.entryGrouping,
+  set: (value: EntryGrouping) => void save({ entry_grouping: value }),
 })
 
 // --- name: saved on blur or Enter, like the fields of a time entry ----------
@@ -326,6 +338,18 @@ async function signOutEverywhere() {
           <p class="muted">{{ t('settings.timeFormatHint') }}</p>
         </div>
         <UiSegmented v-model="hourCycle" :options="hourCycles" :label="t('settings.timeFormat')" />
+      </div>
+
+      <div class="setting">
+        <div class="setting-text">
+          <h3>{{ t('entryGrouping.title') }}</h3>
+          <p class="muted">{{ t('entryGrouping.hint') }}</p>
+        </div>
+        <UiSegmented
+          v-model="entryGrouping"
+          :options="entryGroupingOptions"
+          :label="t('entryGrouping.title')"
+        />
       </div>
     </section>
 

@@ -88,6 +88,7 @@ from hourtime.use_cases.time_entries import (
     DeleteTimeEntry,
     GetRunningTimer,
     ListTimeEntries,
+    SplitTimeEntry,
     StartTimer,
     StopTimer,
     SuggestTimeEntries,
@@ -644,6 +645,17 @@ def get_update_time_entry(
     uow: UowDep,
 ) -> UpdateTimeEntry:
     return UpdateTimeEntry(entries, projects, tags, tasks, clock, uow)
+
+
+def get_split_time_entry(
+    entries: EntriesDep,
+    projects: ProjectsDep,
+    tags: TagsDep,
+    tasks: TasksDep,
+    clock: ClockDep,
+    uow: UowDep,
+) -> SplitTimeEntry:
+    return SplitTimeEntry(entries, projects, tags, tasks, clock, uow)
 
 
 def get_delete_time_entry(entries: EntriesDep, uow: UowDep) -> DeleteTimeEntry:

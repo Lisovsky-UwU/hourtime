@@ -46,7 +46,7 @@ export function parseDurationText(input: string): number | null {
   const text = input.trim()
   if (!text) return 0
 
-  const clock = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(text)
+  const clock = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(text)
   if (clock) {
     const [, hours = '0', minutes = '0', secs = '0'] = clock
     if (Number(minutes) > 59 || Number(secs) > 59) return null

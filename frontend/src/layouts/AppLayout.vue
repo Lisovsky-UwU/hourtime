@@ -20,6 +20,7 @@ import ShortcutsDialog from '@/components/ShortcutsDialog.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher.vue'
+import { useDuration } from '@/composables/useDuration'
 import { useHotkeys } from '@/composables/useHotkeys'
 import { useAuthStore } from '@/stores/auth'
 import { useClientsStore } from '@/stores/clients'
@@ -39,6 +40,7 @@ const auth = useAuthStore()
 // The name if the profile has one; the email is always in the tooltip.
 const accountName = computed(() => auth.user?.display_name ?? auth.user?.email)
 const timer = useTimerStore()
+const showDuration = useDuration()
 const projects = useProjectsStore()
 const clients = useClientsStore()
 const tags = useTagsStore()
@@ -63,6 +65,17 @@ const main: NavItem[] = [
   { name: 'members', icon: 'members', label: 'nav.members' },
 ]
 const secondary: NavItem[] = [{ name: 'settings', icon: 'settings', label: 'nav.settings' }]
+
+function liveNavItem(item: NavItem): boolean {
+  return preferences.sidebarCollapsed && item.name === 'timer' && timer.isRunning
+}
+
+function navTooltip(item: NavItem): string {
+  if (!preferences.sidebarCollapsed) return ''
+  return liveNavItem(item)
+    ? `${t('timer.running')} · ${showDuration(timer.elapsed)}`
+    : t(item.label)
+}
 
 const drawerOpen = ref(false)
 const shortcutsOpen = ref(false)
@@ -135,16 +148,20 @@ async function signOut() {
 
       <WorkspaceSwitcher :compact="preferences.sidebarCollapsed" />
 
-      <RunningIndicator class="sidebar-running" :compact="preferences.sidebarCollapsed" />
+      <RunningIndicator v-if="!preferences.sidebarCollapsed" />
 
       <nav class="nav" :aria-label="t('nav.main')">
         <UiTooltip
           v-for="item in main"
           :key="item.name"
-          :content="preferences.sidebarCollapsed ? t(item.label) : ''"
+          :content="navTooltip(item)"
           side="right"
         >
-          <RouterLink :to="{ name: item.name }" class="nav-link">
+          <RouterLink
+            :to="{ name: item.name }"
+            class="nav-link"
+            :data-live="liveNavItem(item) ? '' : undefined"
+          >
             <AppIcon :name="item.icon" />
             <span class="nav-label">{{ t(item.label) }}</span>
           </RouterLink>
@@ -191,7 +208,7 @@ async function signOut() {
         <span class="brand-name">{{ t('app.name') }}</span>
       </RouterLink>
       <span class="spacer" />
-      <RunningIndicator compact />
+      <RunningIndicator v-if="route.name !== 'timer'" compact />
     </header>
 
     <DialogRoot v-model:open="drawerOpen">
@@ -322,6 +339,23 @@ async function signOut() {
   color: var(--accent);
 }
 
+.nav-link[data-live] {
+  position: relative;
+  color: var(--live);
+}
+
+.nav-link[data-live]::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 11px);
+  left: calc(50% + 5px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
 .sidebar-foot {
   margin-top: auto;
   display: flex;
@@ -392,12 +426,6 @@ async function signOut() {
   flex-direction: column;
   justify-content: center;
   padding-left: 0;
-}
-
-.shell[data-collapsed] .sidebar .sidebar-running {
-  justify-content: center;
-  padding-inline: 0;
-  flex-direction: column;
 }
 
 .content {

@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hourtime.domain.entities import User
-from hourtime.domain.entities.user import DurationFormat, HourCycle
+from hourtime.domain.entities.user import DurationFormat, EntryGrouping, HourCycle
 from hourtime.domain.errors import NotFound
 from hourtime.infrastructure.db.models import UserModel
 from hourtime.infrastructure.db.repositories.integrity import translating_integrity_errors
@@ -25,6 +25,7 @@ def to_domain(model: UserModel) -> User:
         # The columns are plain strings and ints; the entity re-checks the values.
         duration_format=cast(DurationFormat, model.duration_format),
         hour_cycle=cast(HourCycle, model.hour_cycle),
+        entry_grouping=cast(EntryGrouping, model.entry_grouping),
         created_at=model.created_at,
         updated_at=model.updated_at,
     )

@@ -29,7 +29,7 @@ class ReportCriteria(Entity):
 
     Each id list goes with a `without_*` flag and the two are alternatives: an
     entry passes when it matches the list OR the flag. Leaving both empty
-    switches that filter off.
+    switches that include filter off. Exclusions subtract entries independently.
     """
 
     workspace_id: UUID
@@ -49,6 +49,15 @@ class ReportCriteria(Entity):
     without_client: bool = False
     tag_ids: list[UUID] = Field(default_factory=list)
     without_tags: bool = False
+    exclude_project_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_project: bool = False
+    exclude_task_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_task: bool = False
+    exclude_client_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_client: bool = False
+    exclude_tag_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_tags: bool = False
+    exclude_user_ids: list[UUID] = Field(default_factory=list)
     billable: bool | None = None
     # Case-insensitive substring; "" matches everything.
     description: str = ""

@@ -1,5 +1,6 @@
 """End-to-end tests over the real stack: FastAPI, SQLAlchemy, Postgres."""
 
+from asyncio import gather
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -9,6 +10,10 @@ import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
 from sqlalchemy import event as sa_event
+
+from hourtime.domain.entities import TimeEntry
+from hourtime.domain.errors import ValidationError
+from hourtime.infrastructure.db.repositories.time_entry_repository import SqlTimeEntryRepository
 
 EMAIL = "owner@example.com"
 PASSWORD = "correct-horse-battery"
@@ -149,6 +154,7 @@ class TestProfileEndpoints:
         assert me["display_name"] is None
         assert me["timezone"] is None
         assert (me["week_start"], me["duration_format"], me["hour_cycle"]) == (1, "classic", 24)
+        assert me["entry_grouping"] == "consecutive"
 
     async def test_patch_is_visible_on_the_next_read(
         self, client: httpx.AsyncClient, tokens: dict[str, str]
@@ -168,12 +174,26 @@ class TestProfileEndpoints:
         assert me["duration_format"] == "decimal"
         assert me["hour_cycle"] == 12
 
+    @pytest.mark.parametrize("mode", ["all", "off", "consecutive"])
+    async def test_entry_grouping_syncs_across_sessions(
+        self, client: httpx.AsyncClient, tokens: dict[str, str], mode: str
+    ) -> None:
+        second = await client.post("/auth/login", json={"email": EMAIL, "password": PASSWORD})
+        headers = {"Authorization": f"Bearer {second.json()['tokens']['access_token']}"}
+        before = (await client.get("/auth/me", headers=headers)).json()
+        assert before["entry_grouping"] == "consecutive"
+        patched = await client.patch("/auth/me", json={"entry_grouping": mode})
+        assert patched.status_code == 200
+        assert (await client.get("/auth/me", headers=headers)).json()["entry_grouping"] == mode
+
     @pytest.mark.parametrize(
         "body",
         [
             {"timezone": "Nowhere/Town"},
             {"week_start": 7},
             {"hour_cycle": 13},
+            {"entry_grouping": "invalid"},
+            {"entry_grouping": None},
             {"email": "other@example.com"},
         ],
     )
@@ -255,6 +275,143 @@ class TestProjectEndpoints:
     ) -> None:
         response = await client.post("/projects", json={"name": "Website", "color": "teal"})
         assert response.status_code == 400
+
+
+class TestSplitEndpoints:
+    async def test_concurrent_split_keeps_history_and_returns_editable_parts(
+        self, client: httpx.AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        project = (await client.post("/projects", json={"name": "Historical"})).json()
+        task = (
+            await client.post("/tasks", json={"name": "Finished", "project_id": project["id"]})
+        ).json()
+        tag = (await client.post("/tags", json={"name": "Split"})).json()
+        entry = await track(
+            client,
+            2,
+            description="Past work",
+            billable=True,
+            project_id=project["id"],
+            task_id=task["id"],
+            tag_ids=[tag["id"]],
+        )
+        completed = await client.patch(f"/tasks/{task['id']}", json={"completed": True})
+        assert completed.status_code == 200
+        assert (
+            await client.patch(f"/projects/{project['id']}", json={"archived": True})
+        ).status_code == 200
+
+        path = f"/time-entries/{entry['id']}/split"
+        payload = {
+            "started_at": entry["started_at"],
+            "stopped_at": entry["stopped_at"],
+            "offsets_seconds": [600, 1100],
+        }
+        other = await other_user_headers(client)
+        await join(client, entry["workspace_id"], other)
+        assert (
+            await client.post(
+                f"/workspaces/{entry['workspace_id']}{path}", json=payload, headers=other
+            )
+        ).status_code == 404
+        invalid = await client.post(path, json={**payload, "offsets_seconds": [1.5]})
+        assert invalid.status_code == 400
+
+        one, two = await gather(client.post(path, json=payload), client.post(path, json=payload))
+        assert sorted([one.status_code, two.status_code]) == [200, 400]
+        first, middle, last = (one if one.status_code == 200 else two).json()
+        assert first["id"] == entry["id"]
+        fields = ("workspace_id", "description", "billable", "project_id", "task_id", "tag_ids")
+        parts = (first, middle, last)
+        for part in parts:
+            for field in fields:
+                assert part[field] == entry[field]
+        assert sum(part["duration_seconds"] for part in parts) == entry["duration_seconds"]
+        assert (await client.get("/time-entries")).json()["items"] == [last, middle, first]
+        changed = await client.patch(
+            f"/time-entries/{middle['id']}", json={"description": "Edited"}
+        )
+        assert changed.status_code == 200
+        assert changed.json()["description"] == "Edited"
+        assert changed.json()["task_id"] == task["id"]
+
+    async def test_split_edits_each_part_in_the_same_transaction(
+        self, client: httpx.AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        entry = await track(client, 1, description="Original")
+        project = (await client.post("/projects", json={"name": "New", "billable": True})).json()
+        task = (
+            await client.post("/tasks", json={"name": "Open", "project_id": project["id"]})
+        ).json()
+        tag = (await client.post("/tags", json={"name": "Middle"})).json()
+        path = f"/time-entries/{entry['id']}/split"
+        payload = {
+            "started_at": entry["started_at"],
+            "stopped_at": entry["stopped_at"],
+            "offsets_seconds": [600, 1200],
+        }
+        middle = {"project_id": project["id"], "task_id": task["id"], "tag_ids": [tag["id"]]}
+        response = await client.post(path, json={**payload, "parts": [{"description": "First"}]})
+        assert response.status_code == 400
+        response = await client.post(
+            path,
+            json={**payload, "parts": [{"description": "First"}, middle, {"task_id": task["id"]}]},
+        )
+        assert response.status_code == 400
+        assert (await client.get("/time-entries")).json()["items"] == [entry]
+
+        response = await client.post(
+            path, json={**payload, "parts": [{"description": "First"}, middle, {}]}
+        )
+        assert response.status_code == 200, response.text
+        a, b, c = response.json()
+        assert a["id"] == entry["id"] and a["description"] == "First"
+        assert all(b[key] == value for key, value in middle.items())
+        assert b["billable"] is True
+        assert c["description"] == entry["description"] and c["project_id"] is None
+        assert sum(part["duration_seconds"] for part in (a, b, c)) == entry["duration_seconds"]
+
+    async def test_cannot_split_a_running_entry(
+        self, client: httpx.AsyncClient, tokens: dict[str, str]
+    ) -> None:
+        entry = (await client.post("/time-entries/start", json={})).json()
+        response = await client.post(
+            f"/time-entries/{entry['id']}/split",
+            json={
+                "started_at": entry["started_at"],
+                "stopped_at": datetime.now(UTC).isoformat(),
+                "offsets_seconds": [10],
+            },
+        )
+        assert response.status_code == 400
+        assert (await client.get("/me/time-entries/current")).json() == entry
+
+    async def test_rolls_back_if_writing_a_part_fails(
+        self, client: httpx.AsyncClient, tokens: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = await track(client, 1)
+        add = SqlTimeEntryRepository.add
+        added = 0
+
+        async def fail_on_second(repo: SqlTimeEntryRepository, part: TimeEntry) -> TimeEntry:
+            nonlocal added
+            added += 1
+            if added == 2:
+                raise ValidationError("Could not save final part")
+            return await add(repo, part)
+
+        monkeypatch.setattr(SqlTimeEntryRepository, "add", fail_on_second)
+        response = await client.post(
+            f"/time-entries/{entry['id']}/split",
+            json={
+                "started_at": entry["started_at"],
+                "stopped_at": entry["stopped_at"],
+                "offsets_seconds": [600, 1100],
+            },
+        )
+        assert response.status_code == 400
+        assert added == 2
+        assert (await client.get("/time-entries")).json()["items"] == [entry]
 
 
 class TestTimerEndpoints:

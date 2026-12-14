@@ -14,7 +14,7 @@ import AppIcon from '@/components/AppIcon.vue'
 
 const open = defineModel<boolean>('open', { default: false })
 
-withDefaults(defineProps<{ title: string; description?: string }>(), { description: undefined })
+defineProps<{ title: string; description?: string; contentClass?: string }>()
 
 const { t } = useI18n()
 </script>
@@ -28,6 +28,7 @@ const { t } = useI18n()
            aria-describedby attribute must go, or it points at nothing. -->
       <DialogContent
         class="ui-dialog"
+        :class="contentClass"
         v-bind="description ? {} : { 'aria-describedby': undefined }"
         @interact-outside.prevent
       >

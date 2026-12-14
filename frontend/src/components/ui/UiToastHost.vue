@@ -33,4 +33,12 @@ const { t } = useI18n()
   list-style: none;
   outline: none;
 }
+
+@media (width < 768px) {
+  body:has(.timer-page) .ui-toast-viewport {
+    top: calc(var(--control-h) + 21px);
+    bottom: auto;
+    flex-direction: column;
+  }
+}
 </style>

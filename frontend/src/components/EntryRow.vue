@@ -30,7 +30,12 @@ import { combine, combineEnd, toDateInput, toTimeOfDay } from '@/utils/timeOfDay
 const props = defineProps<{ entry: TimeEntry }>()
 /** Actions that touch more than this row are left to the list: it confirms
  *  deletes and keeps the timer and the entries in step. */
-const emit = defineEmits<{ remove: [TimeEntry]; continue: [TimeEntry]; duplicate: [TimeEntry] }>()
+const emit = defineEmits<{
+  remove: [TimeEntry]
+  continue: [TimeEntry]
+  duplicate: [TimeEntry]
+  split: [TimeEntry]
+}>()
 
 const { t } = useI18n()
 const entries = useEntriesStore()
@@ -135,14 +140,16 @@ watch(billable, (value) => {
 
 const datePickerOpen = ref(false)
 const menuAnchor = useTemplateRef('menuAnchor')
-let dateRequested = false
+let requestedAction: 'date' | 'split' | null = null
 
-function openRequestedDatePicker(event: Event) {
-  if (!dateRequested) return
-  dateRequested = false
-  // Let the calendar take focus as the menu closes.
+function openRequestedAction(event: Event) {
+  const action = requestedAction
+  requestedAction = null
+  if (!action) return
+  // Let the calendar or dialog take focus as the menu closes.
   event.preventDefault()
-  datePickerOpen.value = true
+  if (action === 'date') datePickerOpen.value = true
+  else if (!isRunning.value) emit('split', props.entry)
 }
 
 function restoreMenuFocus(event: Event) {
@@ -153,7 +160,7 @@ function restoreMenuFocus(event: Event) {
 }
 
 const menu = computed<MenuEntry[]>(() => [
-  { label: t('entries.changeDate'), icon: 'calendar', select: () => (dateRequested = true) },
+  { label: t('entries.changeDate'), icon: 'calendar', select: () => (requestedAction = 'date') },
   {
     label: t('entries.duplicate'),
     icon: 'copy',
@@ -161,6 +168,11 @@ const menu = computed<MenuEntry[]>(() => [
     disabled: isRunning.value,
     select: () => emit('duplicate', props.entry),
   },
+  ...(isRunning.value ? [] : [{
+    label: t('entrySplit.title'),
+    icon: 'scissors' as const,
+    select: () => (requestedAction = 'split'),
+  }]),
   'separator',
   {
     label: t('common.delete'),
@@ -237,7 +249,7 @@ const menu = computed<MenuEntry[]>(() => [
           <UiDropdownMenu
             :items="menu"
             :label="t('entries.actionsFor', { name: description || t('timer.noDescription') })"
-            @close-auto-focus="openRequestedDatePicker"
+            @close-auto-focus="openRequestedAction"
           />
         </span>
       </template>
@@ -251,8 +263,7 @@ const menu = computed<MenuEntry[]>(() => [
 .entry {
   position: relative;
   display: grid;
-  /* Fixed side columns, so projects and times line up from row to row. */
-  grid-template-columns: minmax(0, 1fr) 220px 44px 36px 160px 64px 36px 36px;
+  grid-template-columns: var(--entry-columns);
   grid-template-areas: 'description project tags billable times duration continue menu';
   align-items: center;
   column-gap: 8px;
@@ -262,6 +273,15 @@ const menu = computed<MenuEntry[]>(() => [
 
 .entry:first-child {
   border-top: none;
+}
+
+.entry[data-running] {
+  background: color-mix(in srgb, var(--live) 8%, var(--surface));
+  box-shadow: inset 3px 0 var(--live);
+}
+
+.entry[data-running] .duration {
+  color: var(--live);
 }
 
 .description {
@@ -393,7 +413,7 @@ const menu = computed<MenuEntry[]>(() => [
 /* Two lines on narrow screens: description, duration and menu on top; the
    project and the times below. Flex rather than grid, so the widths of one
    line do not dictate the columns of the other. */
-@media (width < 900px) {
+@container (width < 850px) {
   .entry {
     display: flex;
     flex-wrap: wrap;

@@ -8,7 +8,7 @@ import { useTasksStore } from '@/stores/tasks'
 import { useTimerStore } from '@/stores/timer'
 
 /** The running timer, visible from every screen; a link back to it. */
-withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
+defineProps<{ compact?: boolean }>()
 
 const { t } = useI18n()
 const timer = useTimerStore()

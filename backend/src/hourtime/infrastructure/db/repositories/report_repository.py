@@ -54,34 +54,59 @@ def _filters(criteria: ReportCriteria) -> list[ColumnElement[bool]]:
     ]
     if criteria.user_ids:
         conditions.append(entry.user_id.in_(criteria.user_ids))
+    if criteria.exclude_user_ids:
+        conditions.append(entry.user_id.not_in(criteria.exclude_user_ids))
     if criteria.started_from is not None:
         conditions.append(entry.started_at >= criteria.started_from)
     if criteria.started_before is not None:
         conditions.append(entry.started_at < criteria.started_before)
 
-    has_tags = sa.exists().where(TimeEntryTagModel.time_entry_id == entry.id)
+    for column, ids, without, excluded_ids, exclude_without in (
+        (
+            entry.project_id,
+            criteria.project_ids,
+            criteria.without_project,
+            criteria.exclude_project_ids,
+            criteria.exclude_without_project,
+        ),
+        (
+            TaskModel.id,
+            criteria.task_ids,
+            criteria.without_task,
+            criteria.exclude_task_ids,
+            criteria.exclude_without_task,
+        ),
+        # Outer-joined, so this is also null for an entry without a project.
+        (
+            ProjectModel.client_id,
+            criteria.client_ids,
+            criteria.without_client,
+            criteria.exclude_client_ids,
+            criteria.exclude_without_client,
+        ),
+    ):
+        included = _matching_any((bool(ids), column.in_(ids)), (without, column.is_(None)))
+        excluded = _matching_any(
+            (bool(excluded_ids), column.in_(excluded_ids)), (exclude_without, column.is_(None))
+        )
+        if included is not None:
+            conditions.append(included)
+        if excluded is not None:
+            # NOT IN (or NOT of an OR) would also drop NULLs when only ids are excluded.
+            conditions.append(excluded.is_not(True))
+
     # EXISTS rather than a join: an entry with two matching tags stays one row.
-    has_wanted_tag = has_tags.where(TimeEntryTagModel.tag_id.in_(criteria.tag_ids))
-    alternatives = (
-        _matching_any(
-            (bool(criteria.project_ids), entry.project_id.in_(criteria.project_ids)),
-            (criteria.without_project, entry.project_id.is_(None)),
-        ),
-        _matching_any(
-            (bool(criteria.task_ids), TaskModel.id.in_(criteria.task_ids)),
-            (criteria.without_task, TaskModel.id.is_(None)),
-        ),
-        _matching_any(
-            (bool(criteria.client_ids), ProjectModel.client_id.in_(criteria.client_ids)),
-            # Outer-joined, so this is also null for an entry without a project.
-            (criteria.without_client, ProjectModel.client_id.is_(None)),
-        ),
-        _matching_any(
-            (bool(criteria.tag_ids), has_wanted_tag),
-            (criteria.without_tags, ~has_tags),
-        ),
+    has_tags = sa.exists().where(TimeEntryTagModel.time_entry_id == entry.id)
+    included_tags = _matching_any(
+        (bool(criteria.tag_ids), has_tags.where(TimeEntryTagModel.tag_id.in_(criteria.tag_ids))),
+        (criteria.without_tags, ~has_tags),
     )
-    conditions.extend(condition for condition in alternatives if condition is not None)
+    if included_tags is not None:
+        conditions.append(included_tags)
+    if criteria.exclude_tag_ids:
+        conditions.append(~has_tags.where(TimeEntryTagModel.tag_id.in_(criteria.exclude_tag_ids)))
+    if criteria.exclude_without_tags:
+        conditions.append(has_tags)
 
     if criteria.billable is not None:
         conditions.append(entry.billable == criteria.billable)

@@ -12,6 +12,7 @@ test('parseDurationText', () => {
   // An estimate has no day cap.
   assert.equal(parseDurationText('40'), 144_000)
   assert.equal(parseDurationText('40:00'), 144_000)
+  assert.equal(parseDurationText('100:01:02'), 360_062)
   assert.equal(parseDurationText('0:75'), null)
   assert.equal(parseDurationText('abc'), null)
 })

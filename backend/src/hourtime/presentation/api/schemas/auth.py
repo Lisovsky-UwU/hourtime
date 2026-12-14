@@ -8,6 +8,7 @@ from hourtime.domain.entities.user import (
     DISPLAY_NAME_MAX_LENGTH,
     TIMEZONE_MAX_LENGTH,
     DurationFormat,
+    EntryGrouping,
     HourCycle,
 )
 from hourtime.use_cases.dto import SessionTokens
@@ -57,6 +58,7 @@ class UserResponse(BaseModel):
     week_start: int
     duration_format: DurationFormat
     hour_cycle: HourCycle
+    entry_grouping: EntryGrouping
     # The workspace the frontend opens; the last one the user picked.
     default_workspace_id: UUID
     created_at: datetime
@@ -71,6 +73,7 @@ class UserResponse(BaseModel):
             week_start=user.week_start,
             duration_format=user.duration_format,
             hour_cycle=user.hour_cycle,
+            entry_grouping=user.entry_grouping,
             default_workspace_id=user.default_workspace_id,
             created_at=user.created_at,
         )
@@ -86,6 +89,7 @@ class UpdateProfileRequest(BaseModel):
     week_start: int | None = Field(default=None, ge=0, le=6)
     duration_format: DurationFormat | None = None
     hour_cycle: HourCycle | None = None
+    entry_grouping: EntryGrouping | None = None
     # The workspace switcher: the next load and new tabs open this one.
     default_workspace_id: UUID | None = None
 

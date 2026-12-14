@@ -59,7 +59,7 @@ class StartTimer:
             project_id=project.id if project else None,
         )
 
-        running = await self._entries.get_running(data.user_id)
+        running = await self._entries.get_running(data.user_id, for_update=True)
         if running is not None:
             # Close the previous entry where the new one begins, so the two
             # never overlap.

@@ -31,6 +31,7 @@ watch(model, () => void nextTick(resize))
 
 // A narrower or wider column re-wraps the text: sidebar toggles, window resizes.
 let observer: ResizeObserver | null = null
+let resizeFrame = 0
 let lastWidth = 0
 
 onMounted(() => {
@@ -39,12 +40,17 @@ onMounted(() => {
     const width = entry?.contentRect.width ?? 0
     if (width === lastWidth) return
     lastWidth = width
-    resize()
+    // Writing height during observer delivery can defer another notification.
+    cancelAnimationFrame(resizeFrame)
+    resizeFrame = requestAnimationFrame(resize)
   })
   if (field.value) observer.observe(field.value)
 })
 
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  observer?.disconnect()
+  cancelAnimationFrame(resizeFrame)
+})
 
 defineExpose({ focus: () => field.value?.focus() })
 </script>

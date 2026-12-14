@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt
 
 from hourtime.domain.entities import TimeEntry, TimeEntrySuggestion
 from hourtime.domain.entities.time_entry import DESCRIPTION_MAX_LENGTH
@@ -109,7 +109,7 @@ class CreateTimeEntryRequest(BaseModel):
     stopped_at: AwareDatetime
 
 
-class UpdateTimeEntryRequest(BaseModel):
+class TimeEntryMetadataRequest(BaseModel):
     """Omitted fields are left untouched; `project_id: null` clears the project,
     `tag_ids: []` clears the tags (`tag_ids: null` is rejected). Moving to another
     project clears the task unless `task_id` is sent too. A new project brings its
@@ -122,5 +122,16 @@ class UpdateTimeEntryRequest(BaseModel):
     tag_ids: list[UUID] | None = None
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LENGTH)
     billable: bool | None = None
+
+
+class UpdateTimeEntryRequest(TimeEntryMetadataRequest):
     started_at: AwareDatetime | None = None
     stopped_at: AwareDatetime | None = None
+
+
+class SplitTimeEntryRequest(BaseModel):
+    # Match the interval the user saw, not a newer edit from another device.
+    started_at: AwareDatetime
+    stopped_at: AwareDatetime
+    offsets_seconds: list[StrictInt] = Field(min_length=1, max_length=100)
+    parts: list[TimeEntryMetadataRequest] | None = Field(default=None, max_length=101)

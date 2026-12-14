@@ -197,12 +197,14 @@ class TestFilters:
         no_client = await make(client, "/projects", name="Internal")
         red = await make(client, "/tags", name="red")
         blue = await make(client, "/tags", name="blue")
+        task = await make(client, "/tasks", name="Draft", project_id=on_client["id"])
         entries = {
             "client_red": await add(
                 client,
                 "2025-02-03T09:00",
                 "2025-02-03T10:00",
                 project_id=on_client["id"],
+                task_id=task["id"],
                 tag_ids=[red["id"]],
                 description="100% done",
                 billable=True,
@@ -233,6 +235,7 @@ class TestFilters:
             "no_client": no_client,
             "red": red,
             "blue": blue,
+            "task": task,
             **entries,
         }
 
@@ -278,6 +281,79 @@ class TestFilters:
         assert await detailed_ids(client, either) == self.ids(
             world, "internal_blue", "bare", "both_tags"
         )
+
+    @pytest.mark.parametrize(
+        ("category", "entity", "without", "missing"),
+        [
+            ("project", "on_client", "without_project", ("bare",)),
+            ("task", "task", "without_task", ("internal_blue", "bare", "both_tags")),
+            ("client", "acme", "without_client", ("internal_blue", "bare", "both_tags")),
+            ("tag", "red", "without_tags", ("bare",)),
+        ],
+    )
+    async def test_exclude_ids_and_missing_values(
+        self,
+        client: httpx.AsyncClient,
+        world: dict[str, dict],
+        category: str,
+        entity: str,
+        without: str,
+        missing: tuple[str, ...],
+    ) -> None:
+        id_param = f"{category}_ids"
+        exclude_id = {f"exclude_{id_param}": world[entity]["id"]}
+        exclude_missing = {f"exclude_{without}": True}
+        all_ids = self.ids(world, "client_red", "internal_blue", "bare", "both_tags")
+        matched = (
+            self.ids(world, "client_red", "both_tags")
+            if category == "tag"
+            else self.ids(world, "client_red")
+        )
+        missing_ids = self.ids(world, *missing)
+        assert await detailed_ids(client, exclude_id) == all_ids - matched
+        assert await detailed_ids(client, exclude_missing) == all_ids - missing_ids
+        assert (
+            await detailed_ids(client, exclude_id | exclude_missing)
+            == all_ids - matched - missing_ids
+        )
+
+        # An exclusion wins even if a link explicitly includes that same option.
+        include = {id_param: world[entity]["id"], without: True}
+        assert await detailed_ids(client, include | exclude_id) == missing_ids
+        assert await detailed_ids(client, include | exclude_missing) == matched
+
+    async def test_exclusions_before_paging_aggregation_and_csv(
+        self, client: httpx.AsyncClient, world: dict[str, dict]
+    ) -> None:
+        params = {
+            "tag_ids": world["blue"]["id"],
+            "without_tags": True,
+            "exclude_tag_ids": [world["red"]["id"], str(uuid4())],
+        }
+        # The newest entry has blue AND red: it must not take up a page slot.
+        first = await report(client, "detailed", {**params, "limit": 1})
+        last = await report(client, "detailed", {**params, "limit": 1, "offset": 1})
+        assert [row["id"] for row in first["items"] + last["items"]] == [
+            world["bare"]["id"],
+            world["internal_blue"]["id"],
+        ]
+        assert (first["has_more"], last["has_more"]) == (True, False)
+        summary = await report(client, "summary", {**params, "group_by": "tag"})
+        weekly = await report(client, "weekly", {**WEEK, **params})
+        assert (
+            first["totals"]
+            == last["totals"]
+            == summary["totals"]
+            == totals_without_days(weekly["totals"])
+        )
+        assert summary["totals"]["entries"] == 2
+        assert {group["name"] for group in summary["groups"]} == {"blue", None}
+        assert weekly["totals"]["days"] == [0, 3600, 3600, 0, 0, 0, 0]
+
+        _, detailed_csv = await csv_rows(client, "detailed", params)
+        assert [row[1] for row in detailed_csv[1:]] == ["Daily_sync", "100 percent"]
+        _, summary_csv = await csv_rows(client, "summary", {**params, "group_by": "tag"})
+        assert {row[0] for row in summary_csv[1:]} == {"Without tags", "blue"}
 
     async def test_billable(self, client: httpx.AsyncClient, world: dict[str, dict]) -> None:
         assert await detailed_ids(client, {"billable": True}) == self.ids(world, "client_red")
@@ -907,6 +983,8 @@ class TestValidation:
             ("summary", {"start_date": "03.02.2025", "end_date": "2025-02-03"}),
             ("summary", {"project_ids": "not-a-uuid"}),
             ("summary", {"task_ids": "not-a-uuid"}),
+            ("summary", {"exclude_project_ids": "not-a-uuid"}),
+            ("summary", {"exclude_without_tags": "not-a-bool"}),
         ],
     )
     async def test_bad_parameters(
@@ -948,6 +1026,12 @@ class TestTeam:
         assert [(i["id"], i["user"]["name"]) for i in only_them["items"]] == [
             (theirs.json()["id"], "other@example.com")
         ]
+
+        assert await detailed_ids(client, {"exclude_user_ids": member_id}) == {mine["id"]}
+        assert (
+            await detailed_ids(client, {"user_ids": member_id, "exclude_user_ids": member_id})
+            == set()
+        )
 
         # The member sees the team in reports, but only their own entries elsewhere.
         seen = await client.get(f"/workspaces/{workspace}/reports/summary", headers=member)

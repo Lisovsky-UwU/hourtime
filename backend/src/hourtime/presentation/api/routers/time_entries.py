@@ -11,6 +11,7 @@ from hourtime.presentation.api.deps import (
     get_delete_time_entry,
     get_list_time_entries,
     get_running_timer,
+    get_split_time_entry,
     get_start_timer,
     get_stop_timer,
     get_suggest_time_entries,
@@ -18,6 +19,7 @@ from hourtime.presentation.api.deps import (
 )
 from hourtime.presentation.api.schemas.time_entries import (
     CreateTimeEntryRequest,
+    SplitTimeEntryRequest,
     StartTimerRequest,
     StopTimerRequest,
     TimeEntryPageResponse,
@@ -28,6 +30,7 @@ from hourtime.presentation.api.schemas.time_entries import (
 from hourtime.use_cases.dto import (
     CreateTimeEntryInput,
     ListTimeEntriesInput,
+    SplitTimeEntryInput,
     StartTimerInput,
     StopTimerInput,
     SuggestTimeEntriesInput,
@@ -38,6 +41,7 @@ from hourtime.use_cases.time_entries import (
     DeleteTimeEntry,
     GetRunningTimer,
     ListTimeEntries,
+    SplitTimeEntry,
     StartTimer,
     StopTimer,
     SuggestTimeEntries,
@@ -183,6 +187,24 @@ async def update_time_entry(
         )
     )
     return TimeEntryResponse.of(entry)
+
+
+@router.post("/{entry_id}/split", response_model=list[TimeEntryResponse])
+async def split_time_entry(
+    entry_id: UUID,
+    body: SplitTimeEntryRequest,
+    current: CurrentMemberDep,
+    use_case: Annotated[SplitTimeEntry, Depends(get_split_time_entry)],
+) -> list[TimeEntryResponse]:
+    parts = await use_case.execute(
+        SplitTimeEntryInput(
+            user_id=current.user.id,
+            workspace_id=current.workspace_id,
+            entry_id=entry_id,
+            **body.model_dump(exclude_unset=True),
+        )
+    )
+    return [TimeEntryResponse.of(part) for part in parts]
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

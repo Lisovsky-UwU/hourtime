@@ -85,10 +85,10 @@ async def get_workspace_tag(tags: TagRepository, workspace_id: UUID, tag_id: UUI
     return tag
 
 
-async def get_owned_time_entry(
+async def get_owned_time_entry_for_update(
     entries: TimeEntryRepository, user_id: UUID, workspace_id: UUID, entry_id: UUID
 ) -> TimeEntry:
-    entry = await entries.get_by_id(entry_id)
+    entry = await entries.get_by_id(entry_id, for_update=True)
     if entry is None or entry.user_id != user_id or entry.workspace_id != workspace_id:
         raise NotFound("Time entry not found")
     return entry

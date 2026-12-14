@@ -16,11 +16,11 @@ class StopTimer:
         now = self._clock.now()
 
         if data.entry_id is None:
-            entry = await self._entries.get_running(data.user_id)
+            entry = await self._entries.get_running(data.user_id, for_update=True)
             if entry is None:
                 raise NotFound("No timer is running")
         else:
-            entry = await self._entries.get_by_id(data.entry_id)
+            entry = await self._entries.get_by_id(data.entry_id, for_update=True)
             if entry is None or entry.user_id != data.user_id:
                 raise NotFound("Time entry not found")
             if not entry.is_running:

@@ -13,6 +13,7 @@ TIMEZONE_MAX_LENGTH = 64
 # How durations are written: `classic` - 1:05, `decimal` - 1.08, `improved` - 1:05:00.
 DurationFormat = Literal["classic", "decimal", "improved"]
 HourCycle = Literal[12, 24]
+EntryGrouping = Literal["all", "consecutive", "off"]
 
 
 @lru_cache(maxsize=1)
@@ -36,6 +37,7 @@ class User(Entity):
     week_start: int = Field(default=1, ge=0, le=6)
     duration_format: DurationFormat = "classic"
     hour_cycle: HourCycle = 24
+    entry_grouping: EntryGrouping = "consecutive"
     created_at: UtcDatetime
     updated_at: UtcDatetime
 

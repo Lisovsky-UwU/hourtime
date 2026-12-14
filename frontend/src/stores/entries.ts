@@ -86,6 +86,21 @@ export const useEntriesStore = defineStore('entries', () => {
     return created
   }
 
+  async function split(
+    entry: TimeEntry,
+    cuts: number[],
+    patches: entriesApi.SplitPartPatch[],
+  ): Promise<TimeEntry[]> {
+    const parts = await entriesApi.split(entry, cuts, patches)
+    // Do not insert into another workspace if the user left while saving.
+    if (items.value.some((item) => item.id === entry.id)) {
+      const partIds = new Set(parts.map((part) => part.id))
+      const kept = parts.filter((part) => !projectFilter.value || part.project_id === projectFilter.value)
+      items.value = newestFirst([...items.value.filter((item) => !partIds.has(item.id)), ...kept])
+    }
+    return parts
+  }
+
   async function remove(id: string): Promise<void> {
     await entriesApi.remove(id)
     items.value = items.value.filter((entry) => entry.id !== id)
@@ -112,6 +127,7 @@ export const useEntriesStore = defineStore('entries', () => {
     upsert,
     update,
     create,
+    split,
     remove,
     setProjectFilter,
     reset,

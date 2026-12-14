@@ -3,6 +3,8 @@
 /** `classic` - 1:05, `decimal` - 1.08, `improved` - 1:05:00. */
 export type DurationFormat = 'classic' | 'decimal' | 'improved'
 
+export type EntryGrouping = 'all' | 'consecutive' | 'off'
+
 export interface User {
   id: string
   email: string
@@ -13,6 +15,7 @@ export interface User {
   week_start: number
   duration_format: DurationFormat
   hour_cycle: 12 | 24
+  entry_grouping: EntryGrouping
   /** The workspace the app opens; the last one the user picked. */
   default_workspace_id: string
   created_at: string
@@ -26,6 +29,7 @@ export type ProfilePatch = Partial<
     | 'week_start'
     | 'duration_format'
     | 'hour_cycle'
+    | 'entry_grouping'
     | 'default_workspace_id'
   >
 >

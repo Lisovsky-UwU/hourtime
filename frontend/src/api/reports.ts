@@ -7,6 +7,7 @@ export type DetailedSort = 'started_at' | 'duration' | 'description' | 'project'
 /**
  * Filters shared by every report. A list and its "without" flag are joined by
  * OR: projects A and B plus "without project" keeps all three kinds of entry.
+ * Exclusions subtract matches from the resulting set, even without an include list.
  */
 export interface ReportFilters {
   /** `YYYY-MM-DD`, both or neither; dates are days in the profile time zone. */
@@ -24,6 +25,15 @@ export interface ReportFilters {
   description?: string
   /** Members to report on; none means everyone. */
   user_ids?: string[]
+  exclude_project_ids?: string[]
+  exclude_without_project?: boolean
+  exclude_task_ids?: string[]
+  exclude_without_task?: boolean
+  exclude_client_ids?: string[]
+  exclude_without_client?: boolean
+  exclude_tag_ids?: string[]
+  exclude_without_tags?: boolean
+  exclude_user_ids?: string[]
 }
 
 export function summary(

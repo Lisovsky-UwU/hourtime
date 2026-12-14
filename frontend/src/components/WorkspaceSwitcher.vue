@@ -63,9 +63,15 @@ onMounted(() => {
 <template>
   <UiDropdownMenu :items="items" :label="t('workspaces.switch')" align="start">
     <template #trigger>
-      <button type="button" class="switcher" :aria-label="t('workspaces.switch')">
+      <button
+        type="button"
+        class="switcher"
+        :data-compact="compact ? '' : undefined"
+        :aria-label="[t('workspaces.switch'), workspace.item?.name].filter(Boolean).join(': ')"
+        :title="compact ? workspace.item?.name : undefined"
+      >
         <span v-if="!compact" class="switcher-name">{{ workspace.item?.name ?? '' }}</span>
-        <AppIcon name="chevrons-up-down" :size="16" />
+        <AppIcon :name="compact ? 'workspace' : 'chevrons-up-down'" :size="16" />
       </button>
     </template>
   </UiDropdownMenu>
@@ -102,6 +108,18 @@ onMounted(() => {
 
 .switcher:hover {
   background: var(--surface-muted);
+}
+
+.switcher[data-compact] {
+  justify-content: center;
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.switcher[data-compact]:is(:hover, [data-state='open']) {
+  background: var(--surface-muted);
+  color: var(--text);
 }
 
 .switcher-name {

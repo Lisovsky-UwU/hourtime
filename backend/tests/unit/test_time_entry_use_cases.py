@@ -8,6 +8,7 @@ from hourtime.domain.errors import NotFound, ValidationError
 from hourtime.use_cases.dto import (
     CreateTimeEntryInput,
     ListTimeEntriesInput,
+    SplitTimeEntryInput,
     StartTimerInput,
     StopTimerInput,
     SuggestTimeEntriesInput,
@@ -18,6 +19,7 @@ from hourtime.use_cases.time_entries import (
     DeleteTimeEntry,
     GetRunningTimer,
     ListTimeEntries,
+    SplitTimeEntry,
     StartTimer,
     StopTimer,
     SuggestTimeEntries,
@@ -66,6 +68,9 @@ class TimerWorld:
         )
         self.delete = DeleteTimeEntry(self.entries, self.uow)
         self.suggest = SuggestTimeEntries(self.entries)
+        self.split = SplitTimeEntry(
+            self.entries, self.projects, self.tags, self.tasks, self.clock, self.uow
+        )
 
 
 @pytest.fixture
@@ -399,6 +404,55 @@ class TestUpdate:
                     stopped_at=None,
                 )
             )
+
+
+class TestSplit:
+    async def test_preserves_exact_interval_and_rounded_total(self, world: TimerWorld) -> None:
+        start = world.clock.now() - timedelta(hours=1, microseconds=125_789)
+        stop = start + timedelta(seconds=301, microseconds=123_456)
+        entry = await world.entries.add(make_entry(world.user, started_at=start, stopped_at=stop))
+        parts = await world.split.execute(
+            SplitTimeEntryInput(
+                user_id=entry.user_id,
+                workspace_id=entry.workspace_id,
+                entry_id=entry.id,
+                started_at=start,
+                stopped_at=stop,
+                offsets_seconds=[201, 60],
+            )
+        )
+        assert parts[0].id == entry.id
+        assert parts[0].created_at == entry.created_at
+        assert [p.started_at for p in parts] == [
+            start,
+            start + timedelta(seconds=60),
+            start + timedelta(seconds=201),
+        ]
+        assert [p.stopped_at for p in parts] == [parts[1].started_at, parts[2].started_at, stop]
+        seconds = [int(p.duration(stop).total_seconds()) for p in parts]
+        assert seconds == [60, 141, 100]
+        assert world.uow.commits == 1
+
+    @pytest.mark.parametrize("offsets", [[], [0], [-1], [60, 60], [300], [60, 10**20]])
+    async def test_invalid_points_leave_entry_untouched(
+        self, world: TimerWorld, offsets: list[int]
+    ) -> None:
+        stop = world.clock.now()
+        start = stop - timedelta(seconds=300)
+        entry = await world.entries.add(make_entry(world.user, started_at=start, stopped_at=stop))
+        with pytest.raises(ValidationError):
+            await world.split.execute(
+                SplitTimeEntryInput(
+                    user_id=entry.user_id,
+                    workspace_id=entry.workspace_id,
+                    entry_id=entry.id,
+                    started_at=start,
+                    stopped_at=stop,
+                    offsets_seconds=offsets,
+                )
+            )
+        assert world.entries.items == {entry.id: entry}
+        assert world.uow.commits == 0
 
 
 class TestListing:

@@ -121,6 +121,26 @@ class TestCriteria:
         with pytest.raises(ValidationError):
             report_criteria(filters(timezone="Nowhere/Town"))
 
+    def test_passes_exclusions_through_without_weakening_includes(self) -> None:
+        project, task, client, tag, user = (uuid4() for _ in range(5))
+        exclusions = {
+            "exclude_project_ids": [project],
+            "exclude_task_ids": [task],
+            "exclude_client_ids": [client],
+            "exclude_tag_ids": [tag],
+            "exclude_user_ids": [user],
+            "exclude_without_project": True,
+            "exclude_without_task": True,
+            "exclude_without_client": True,
+            "exclude_without_tags": True,
+        }
+        criteria = report_criteria(
+            filters(project_ids=[project], without_project=True, **exclusions)
+        )
+        assert criteria.model_dump(include=set(exclusions)) == exclusions
+        assert criteria.project_ids == [project]
+        assert criteria.without_project is True
+
     def test_passes_the_filters_through(self) -> None:
         project, task, tag = uuid4(), uuid4(), uuid4()
         criteria = report_criteria(

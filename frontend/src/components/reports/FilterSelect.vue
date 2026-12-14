@@ -17,17 +17,11 @@ import {
 
 import AppIcon from '@/components/AppIcon.vue'
 import type { ComboboxItem } from '@/components/ui/UiCombobox.vue'
-import { NONE } from '@/composables/useReportQuery'
+import type { FilterSelection } from '@/utils/reportFilters'
+import { cycleOption, NONE, optionState } from '@/utils/reportFilters'
 
-/**
- * One filter of the report bar: projects, clients, tags or billable.
- *
- * The trigger is pencil while the filter is off and ink with the number of
- * picked values while it is on - the same "state is ink" rule as tags and
- * billable in the entry rows. Ticks change a draft that is applied once, when
- * the list closes, so picking five projects reloads the report once.
- */
-const model = defineModel<string[]>({ required: true })
+// Apply the draft on close so cycling through options only reloads the report once.
+const model = defineModel<FilterSelection>({ required: true })
 
 const props = withDefaults(
   defineProps<{
@@ -45,26 +39,31 @@ const { t } = useI18n()
 
 const open = ref(false)
 const query = ref('')
-const draft = ref<string[]>([])
+const draft = ref<FilterSelection>({ include: [], exclude: [] })
 
 watch(open, (value) => {
   if (value) {
-    draft.value = [...model.value]
+    draft.value = model.value
     return
   }
   query.value = ''
-  const changed =
-    draft.value.length !== model.value.length || draft.value.some((id) => !model.value.includes(id))
-  if (changed) model.value = [...draft.value]
+  const changed = (['include', 'exclude'] as const).some((key) => {
+    const before = model.value[key]
+    const after = draft.value[key]
+    return before.length !== after.length || after.some((id) => !before.includes(id))
+  })
+  if (changed) model.value = draft.value
 })
 
 const searchable = computed(() => props.items.length > 7)
 const normalizedQuery = computed(() => query.value.trim().toLocaleLowerCase())
 
 const sections = computed(() => {
-  const matches = normalizedQuery.value
-    ? props.items.filter((item) => item.label.toLocaleLowerCase().includes(normalizedQuery.value))
-    : props.items
+  const items =
+    props.noneLabel === undefined
+      ? props.items
+      : [{ value: NONE, label: props.noneLabel }, ...props.items]
+  const matches = items.filter((item) => item.label.toLocaleLowerCase().includes(normalizedQuery.value))
   const groups = new Map<string, ComboboxItem[]>()
   for (const item of matches) {
     const key = item.group ?? ''
@@ -75,33 +74,43 @@ const sections = computed(() => {
     .map(([label, items]) => ({ label, items }))
 })
 
-const showNone = computed(() => props.noneLabel !== undefined && normalizedQuery.value === '')
-
-function select(values: unknown) {
-  if (props.single) {
-    const value = typeof values === 'string' ? values : null
-    draft.value = value ? [value] : []
-    open.value = false
-    return
-  }
-  draft.value = Array.isArray(values)
-    ? values.filter((v): v is string => typeof v === 'string')
-    : []
+function selectSingle(value: unknown) {
+  if (!props.single) return
+  draft.value = { include: typeof value === 'string' ? [value] : [], exclude: [] }
+  open.value = false
 }
 
-/** "Projects" when off, "hourtime" for one value, "Projects 3" for several. */
+function selectOption(event: Event, id: string) {
+  if (props.single) return
+  event.preventDefault()
+  draft.value = cycleOption(draft.value, id)
+}
+
+const selected = computed(() =>
+  props.single ? draft.value.include[0] : [...draft.value.include, ...draft.value.exclude],
+)
+
+const activeCount = computed(() => model.value.include.length + model.value.exclude.length)
 const summary = computed(() => {
-  if (model.value.length !== 1) return props.label
-  const value = model.value[0]
+  if (activeCount.value !== 1) return props.label
+  const value = model.value.include[0] ?? model.value.exclude[0]
   if (value === NONE) return props.noneLabel ?? props.label
   return props.items.find((item) => item.value === value)?.label ?? props.label
 })
 
-const accessibleName = computed(() =>
-  model.value.length
-    ? `${props.label}: ${t('reports.filters.picked', model.value.length)}`
-    : props.label,
-)
+const accessibleName = computed(() => {
+  const { include, exclude } = model.value
+  if (!activeCount.value) return props.label
+  if (props.single) return `${props.label}: ${summary.value}`
+  const counts = [
+    include.length ? t('reports.filters.includedCount', include.length) : '',
+    exclude.length ? t('reports.filters.excludedCount', exclude.length) : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const name = summary.value === props.label ? props.label : `${props.label}: ${summary.value}`
+  return `${name}, ${counts}`
+})
 </script>
 
 <template>
@@ -110,11 +119,21 @@ const accessibleName = computed(() =>
       <button
         type="button"
         class="filter-trigger"
-        :data-active="model.length ? '' : undefined"
+        :data-active="activeCount ? '' : undefined"
         :aria-label="accessibleName"
       >
         <span class="filter-value">{{ summary }}</span>
-        <span v-if="model.length > 1" class="filter-count num">{{ model.length }}</span>
+        <span
+          v-if="activeCount > 1 && model.include.length"
+          class="filter-count num"
+          aria-hidden="true"
+        >
+          {{ model.include.length }}
+        </span>
+        <span v-if="model.exclude.length" class="filter-count num excluded" aria-hidden="true">
+          <AppIcon name="minus" :size="12" />
+          <template v-if="activeCount > 1">{{ model.exclude.length }}</template>
+        </span>
         <AppIcon name="chevron-down" :size="14" />
       </button>
     </PopoverTrigger>
@@ -127,11 +146,11 @@ const accessibleName = computed(() =>
         :collision-padding="8"
       >
         <ListboxRoot
-          :model-value="single ? (draft[0] ?? undefined) : draft"
+          :model-value="selected"
           :multiple="!single"
           selection-behavior="toggle"
           highlight-on-hover
-          @update:model-value="select"
+          @update:model-value="selectSingle"
         >
           <div v-if="searchable" class="ui-combobox-search">
             <AppIcon name="search" :size="16" />
@@ -144,16 +163,9 @@ const accessibleName = computed(() =>
             />
           </div>
 
-          <ListboxContent class="ui-combobox-list">
-            <ListboxItem v-if="showNone" :value="NONE" class="ui-menu-item">
-              <span class="box" aria-hidden="true">
-                <ListboxItemIndicator class="box-check"
-                  ><AppIcon name="check" :size="14"
-                /></ListboxItemIndicator>
-              </span>
-              <span class="ui-combobox-label muted">{{ noneLabel }}</span>
-            </ListboxItem>
+          <p v-if="!single" class="filter-hint">{{ t('reports.filters.cycleHint') }}</p>
 
+          <ListboxContent class="ui-combobox-list" :aria-label="label">
             <ListboxGroup
               v-for="section in sections"
               :key="section.label"
@@ -167,22 +179,30 @@ const accessibleName = computed(() =>
                 :key="item.value"
                 :value="item.value"
                 class="ui-menu-item"
+                :data-filter-state="optionState(draft, item.value)"
+                :aria-label="single ? undefined : `${item.label}: ${t(`reports.filters.${optionState(draft, item.value)}`)}`"
+                @select="selectOption($event, item.value)"
               >
                 <span class="box" aria-hidden="true">
-                  <ListboxItemIndicator class="box-check"
-                    ><AppIcon name="check" :size="14"
-                  /></ListboxItemIndicator>
+                  <ListboxItemIndicator class="box-check">
+                    <AppIcon
+                      :name="optionState(draft, item.value) === 'excluded' ? 'minus' : 'check'"
+                      :size="14"
+                    />
+                  </ListboxItemIndicator>
                 </span>
                 <span
                   v-if="item.color"
                   class="ui-combobox-dot"
                   :style="{ background: item.color }"
                 />
-                <span class="ui-combobox-label">{{ item.label }}</span>
+                <span class="ui-combobox-label" :class="{ muted: item.value === NONE }">
+                  {{ item.label }}
+                </span>
               </ListboxItem>
             </ListboxGroup>
 
-            <p v-if="!sections.length && !showNone" class="ui-combobox-empty">
+            <p v-if="!sections.length" class="ui-combobox-empty">
               {{ t('ui.noResults') }}
             </p>
           </ListboxContent>
@@ -239,6 +259,9 @@ const accessibleName = computed(() =>
 }
 
 .filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 18px;
   padding: 0 5px;
   border-radius: var(--radius-full);
@@ -246,6 +269,18 @@ const accessibleName = computed(() =>
   color: var(--accent);
   font-size: var(--text-xs);
   font-weight: 600;
-  text-align: center;
+}
+
+.filter-count.excluded,
+.ui-combobox [data-filter-state='excluded'] > .box {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.filter-hint {
+  padding: 4px 8px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 </style>

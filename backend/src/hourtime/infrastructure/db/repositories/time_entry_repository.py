@@ -74,13 +74,18 @@ class SqlTimeEntryRepository(TimeEntryRepository):
                 [{"time_entry_id": entry_id, "tag_id": tag_id} for tag_id in tag_ids],
             )
 
-    async def get_by_id(self, entry_id: UUID) -> TimeEntry | None:
-        return await self._to_domain_one(await self._session.get(TimeEntryModel, entry_id))
+    async def get_by_id(self, entry_id: UUID, *, for_update: bool = False) -> TimeEntry | None:
+        model = await self._session.get(
+            TimeEntryModel, entry_id, with_for_update=for_update, populate_existing=for_update
+        )
+        return await self._to_domain_one(model)
 
-    async def get_running(self, user_id: UUID) -> TimeEntry | None:
+    async def get_running(self, user_id: UUID, *, for_update: bool = False) -> TimeEntry | None:
         statement = sa.select(TimeEntryModel).where(
             TimeEntryModel.user_id == user_id, TimeEntryModel.stopped_at.is_(None)
         )
+        if for_update:
+            statement = statement.with_for_update()
         return await self._to_domain_one((await self._session.execute(statement)).scalars().first())
 
     def _filters(

@@ -24,8 +24,14 @@ import { formatTimeOfDay, toTimeOfDay } from '@/utils/timeOfDay'
 const props = defineProps<{
   /** Newest first, all finished: the running entry always stays a row of its own. */
   entries: TimeEntry[]
+  splitPartIds: ReadonlySet<string>
 }>()
-const emit = defineEmits<{ remove: [TimeEntry]; continue: [TimeEntry]; duplicate: [TimeEntry] }>()
+const emit = defineEmits<{
+  remove: [TimeEntry]
+  continue: [TimeEntry]
+  duplicate: [TimeEntry]
+  split: [TimeEntry]
+}>()
 
 const { t } = useI18n()
 const timer = useTimerStore()
@@ -36,6 +42,13 @@ const tasks = useTasksStore()
 const preferences = usePreferencesStore()
 
 const expanded = ref(false)
+watch(
+  () => props.splitPartIds,
+  (ids) => {
+    if (props.entries.some((entry) => ids.has(entry.id))) expanded.value = true
+  },
+  { immediate: true },
+)
 
 const newest = computed(() => props.entries[0]!)
 const oldest = computed(() => props.entries.at(-1)!)
@@ -141,6 +154,7 @@ const name = computed(() => newest.value.description || t('timer.noDescription')
         @remove="emit('remove', $event)"
         @continue="emit('continue', $event)"
         @duplicate="emit('duplicate', $event)"
+        @split="emit('split', $event)"
       />
     </ul>
   </li>
@@ -158,8 +172,8 @@ const name = computed(() => newest.value.description || t('timer.noDescription')
 /* The same columns as EntryRow, so the header lines up with the rows. */
 .head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px 44px 36px 116px 160px 64px 36px 36px;
-  grid-template-areas: 'description project tags billable date times duration continue menu';
+  grid-template-columns: var(--entry-columns);
+  grid-template-areas: 'description project tags billable times duration continue menu';
   align-items: center;
   column-gap: 8px;
   /* As tall as a row, whose menu button sets its height. */
@@ -322,7 +336,7 @@ const name = computed(() => newest.value.description || t('timer.noDescription')
   }
 }
 
-@media (width < 900px) {
+@container (width < 850px) {
   .head {
     display: flex;
     flex-wrap: wrap;

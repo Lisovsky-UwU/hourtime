@@ -26,7 +26,7 @@ import { useTagsStore } from '@/stores/tags'
  * so picking three tags is one save rather than three.
  */
 const model = defineModel<string[]>({ required: true })
-withDefaults(defineProps<{ disabled?: boolean }>(), { disabled: false })
+defineProps<{ disabled?: boolean; formField?: boolean }>()
 
 const { t } = useI18n()
 const tags = useTagsStore()
@@ -103,9 +103,14 @@ const triggerLabel = computed(() =>
         :title="names.join(', ') || t('tags.add')"
         :disabled="disabled"
         :data-empty="names.length ? undefined : ''"
+        :data-form-field="formField ? '' : undefined"
       >
         <AppIcon name="tag" :size="16" />
-        <span v-if="names.length" class="count num">{{ names.length }}</span>
+        <template v-if="formField">
+          <span class="tag-value">{{ names.join(', ') || t('tags.add') }}</span>
+          <AppIcon name="chevrons-up-down" :size="14" />
+        </template>
+        <span v-else-if="names.length" class="count num">{{ names.length }}</span>
       </button>
     </PopoverTrigger>
 
@@ -185,13 +190,48 @@ const triggerLabel = computed(() =>
   transition: background-color var(--dur) var(--ease);
 }
 
-.tag-trigger[data-empty] {
+.tag-trigger[data-empty]:not([data-form-field]) {
   color: var(--text-muted);
 }
 
 .tag-trigger:hover:not(:disabled),
 .tag-trigger[data-state='open'] {
   background: var(--surface-muted);
+}
+
+.tag-trigger[data-form-field] {
+  width: 100%;
+  height: var(--control-h);
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+  border-color: var(--control-border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.tag-trigger[data-form-field][data-empty] .tag-value {
+  color: var(--text-muted);
+}
+
+.tag-trigger[data-form-field]:is(:hover, [data-state='open']):not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.tag-trigger[data-form-field] > svg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.tag-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tag-trigger:disabled {

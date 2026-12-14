@@ -45,19 +45,17 @@ export function parseTimeOfDay(input: string): TimeOfDay | null {
   return { hours, minutes, seconds, dayOffset }
 }
 
-/**
- * Hours and minutes only: seconds are noise in a list of entries. They are
- * still stored and kept unless the user types a different time.
- */
-export function formatTimeOfDay(time: TimeOfDay, cycle: HourCycle): string {
+/** Entry rows show minutes; editors for exact boundaries can show seconds. */
+export function formatTimeOfDay(time: TimeOfDay, cycle: HourCycle, withSeconds = false): string {
+  const minutes = `${pad(time.minutes)}${withSeconds ? `:${pad(time.seconds)}` : ''}`
   let text: string
 
   if (cycle === '12') {
     const meridiem = time.hours < 12 ? 'AM' : 'PM'
     const hour = time.hours % 12 === 0 ? 12 : time.hours % 12
-    text = `${hour}:${pad(time.minutes)} ${meridiem}`
+    text = `${hour}:${minutes} ${meridiem}`
   } else {
-    text = `${pad(time.hours)}:${pad(time.minutes)}`
+    text = `${pad(time.hours)}:${minutes}`
   }
 
   return time.dayOffset > 0 ? `${text} +${time.dayOffset}d` : text
@@ -136,6 +134,25 @@ export function combineEnd(
     return combine(dateInput, { ...end, dayOffset: 1 })
   }
   return candidate
+}
+
+/** A local time value for a native time or datetime-local field. */
+export function clockInput(iso: string, withDate: boolean): string {
+  const { hours, minutes, seconds } = toTimeOfDay(iso)
+  const clock = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+  return withDate ? `${toDateInput(iso)}T${clock}` : clock
+}
+
+/** An entered wall-clock boundary, expressed in whole seconds from the entry start. */
+export function splitOffset(value: string, start: string, withDate: boolean): number | null {
+  const [date, text] = withDate ? value.split('T') : [toDateInput(start), value]
+  const time = parseTimeOfDay(text ?? '')
+  if (!date || !time || time.dayOffset) return null
+  const normalized = `${date}T${pad(time.hours)}:${pad(time.minutes)}:${pad(time.seconds)}`
+  const cut = new Date(normalized)
+  // In a DST jump, Date may silently correct a nonexistent time.
+  if (!Number.isFinite(+cut) || clockInput(cut.toISOString(), true) !== normalized) return null
+  return +cut / 1000 - Math.floor(Date.parse(start) / 1000)
 }
 
 /** The cycle this browser would use, so the default matches the user's habits. */

@@ -534,7 +534,7 @@ const options = computed<CalendarOptions>(() => ({
 
 <template>
   <div class="calendar-page">
-    <TimerBar />
+    <TimerBar desktop-only />
 
     <header class="calendar-head">
       <h1>{{ t('calendar.title') }}</h1>
@@ -570,6 +570,7 @@ const options = computed<CalendarOptions>(() => ({
 
       <UiSegmented
         v-model="modeModel"
+        class="calendar-mode"
         :label="t('calendar.views')"
         :options="[
           { value: 'week', label: t('calendar.view.week') },
@@ -704,18 +705,46 @@ const options = computed<CalendarOptions>(() => ({
 
 @media (width < 768px) {
   .calendar-page {
-    gap: 12px;
-    padding: 12px 12px 12px;
+    min-height: 340px;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .calendar-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'date nav'
+      'tools tools';
+    gap: 4px 8px;
   }
 
   .calendar-head h1 {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .calendar-title {
-    order: 3;
-    flex-basis: 100%;
-    font-size: var(--text-md);
+    grid-area: date;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+
+  .calendar-nav {
+    grid-area: nav;
+  }
+
+  .calendar-mode {
+    grid-area: tools;
+    justify-self: end;
+  }
+
+  .calendar-zoom {
+    grid-area: tools;
+    justify-self: start;
   }
 }
 </style>

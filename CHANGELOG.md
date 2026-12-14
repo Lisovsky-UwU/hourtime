@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Split a finished time entry at one or more clock times. Edit the description,
+  project, task and tags of each part before saving without losing tracked time.
+- Report filters can include or exclude projects, tasks, clients, tags and users.
+  Exclusions also apply to CSV exports.
+- Account setting for grouping matching entries within a day: all matches,
+  consecutive matches only (default), or no grouping.
+
+### Changed
+
+- On phones, the timer sits in a bottom bar with expandable details. The
+  calendar has a compact toolbar and keeps more room for the time grid.
+
+### Fixed
+
+- Editing the idle timer's start time no longer gets interrupted by clock updates.
+- Entry rows reflow based on the list width so descriptions remain readable
+  on narrow windows with a sidebar.
+- The running entry stands out in the timer list. In the collapsed sidebar,
+  the Timer item indicates when tracking is active and shows elapsed time on
+  hover or focus.
+
 ## [0.6.1] - 2026-12-01
 
 ### Changed

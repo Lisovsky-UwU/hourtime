@@ -21,7 +21,7 @@ from hourtime.domain.entities import (
     WorkspaceInvite,
     WorkspaceMember,
 )
-from hourtime.domain.entities.user import DurationFormat, HourCycle
+from hourtime.domain.entities.user import DurationFormat, EntryGrouping, HourCycle
 from hourtime.domain.reports import (
     DetailedSort,
     GroupKey,
@@ -109,6 +109,7 @@ class UpdateProfileInput(PatchInput):
     week_start: int | None = None
     duration_format: DurationFormat | None = None
     hour_cycle: HourCycle | None = None
+    entry_grouping: EntryGrouping | None = None
     default_workspace_id: UUID | None = None
 
 
@@ -266,17 +267,30 @@ class CreateTimeEntryInput(BaseModel):
     stopped_at: datetime
 
 
-class UpdateTimeEntryInput(PatchInput):
-    user_id: UUID
-    workspace_id: UUID
-    entry_id: UUID
+class TimeEntryMetadataPatch(PatchInput):
     project_id: UUID | None = None
     task_id: UUID | None = None
     tag_ids: list[UUID] | None = None
     description: str | None = None
     billable: bool | None = None
+
+
+class UpdateTimeEntryInput(TimeEntryMetadataPatch):
+    user_id: UUID
+    workspace_id: UUID
+    entry_id: UUID
     started_at: datetime | None = None
     stopped_at: datetime | None = None
+
+
+class SplitTimeEntryInput(BaseModel):
+    user_id: UUID
+    workspace_id: UUID
+    entry_id: UUID
+    started_at: datetime
+    stopped_at: datetime
+    offsets_seconds: list[int]
+    parts: list[TimeEntryMetadataPatch] | None = None
 
 
 class ListTimeEntriesInput(BaseModel):
@@ -317,7 +331,7 @@ class ReportFiltersInput(BaseModel):
 
     Dates are local to `timezone` and both inclusive; give both or neither.
     Each id list goes with a `without_*` flag, and an entry passes when it
-    matches the list OR the flag.
+    matches the list OR the flag. Exclusions subtract entries independently.
     """
 
     workspace_id: UUID
@@ -335,6 +349,15 @@ class ReportFiltersInput(BaseModel):
     without_client: bool = False
     tag_ids: list[UUID] = Field(default_factory=list)
     without_tags: bool = False
+    exclude_project_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_project: bool = False
+    exclude_task_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_task: bool = False
+    exclude_client_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_client: bool = False
+    exclude_tag_ids: list[UUID] = Field(default_factory=list)
+    exclude_without_tags: bool = False
+    exclude_user_ids: list[UUID] = Field(default_factory=list)
     billable: bool | None = None
     description: str = ""
 

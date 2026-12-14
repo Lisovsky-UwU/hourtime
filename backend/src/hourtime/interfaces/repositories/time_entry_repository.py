@@ -7,10 +7,10 @@ from hourtime.domain.entities import TimeEntry, TimeEntrySuggestion
 
 class TimeEntryRepository(ABC):
     @abstractmethod
-    async def get_by_id(self, entry_id: UUID) -> TimeEntry | None: ...
+    async def get_by_id(self, entry_id: UUID, *, for_update: bool = False) -> TimeEntry | None: ...
 
     @abstractmethod
-    async def get_running(self, user_id: UUID) -> TimeEntry | None:
+    async def get_running(self, user_id: UUID, *, for_update: bool = False) -> TimeEntry | None:
         """The entry without a stop time, if the user has one in any workspace."""
 
     @abstractmethod

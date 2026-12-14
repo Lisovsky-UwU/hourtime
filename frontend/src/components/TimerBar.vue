@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -21,6 +21,10 @@ import { serverNow, serverNowIso } from '@/utils/serverTime'
 import type { TimeOfDay } from '@/utils/timeOfDay'
 import { combine, toDateInput, toTimeOfDay } from '@/utils/timeOfDay'
 
+const props = defineProps<{ desktopOnly?: boolean }>()
+const phone = window.matchMedia('(width < 768px)')
+const detailsId = useId()
+const expanded = ref(false)
 const { t } = useI18n()
 const timer = useTimerStore()
 const showDuration = useDuration()
@@ -43,13 +47,14 @@ const taskId = ref<string | null>(null)
 const tagIds = ref<string[]>([])
 const billable = ref(false)
 const startTime = ref<TimeOfDay>(toTimeOfDay(serverNowIso()))
-/** True once the user has typed a start time, which stops it tracking the clock. */
+const startControl = ref<HTMLElement | null>(null)
 const startPinned = ref(false)
 
-// While idle and untouched the field follows the clock, so hitting play always
-// means "now" no matter how long the page has been open.
 const clock = window.setInterval(() => {
-  if (!timer.isRunning && !startPinned.value) startTime.value = toTimeOfDay(serverNowIso())
+  // The field only commits on blur; a tick must not overwrite the text in progress.
+  if (!timer.isRunning && !startPinned.value && !startControl.value?.matches(':focus-within')) {
+    startTime.value = toTimeOfDay(serverNowIso())
+  }
 }, 1000)
 onUnmounted(() => window.clearInterval(clock))
 
@@ -87,7 +92,7 @@ async function toggle() {
     return
   }
 
-  const startedAt = resolveStart()
+  const startedAt = startPinned.value ? resolveStart() : null
   await run(async () => {
     const started = await timer.start({
       description: description.value,
@@ -176,11 +181,36 @@ function pickSuggestion(suggestion: TimeEntrySuggestion) {
 const descriptionField = ref<InstanceType<typeof DescriptionInput> | null>(null)
 
 useHotkeys({
-  n: () => descriptionField.value?.focus(),
+  n: async () => {
+    if (phone.matches && props.desktopOnly) return
+    expanded.value = true
+    await nextTick()
+    descriptionField.value?.focus()
+  },
   s: () => {
-    if (!busy.value) void toggle()
+    if (!busy.value && !(phone.matches && props.desktopOnly)) void toggle()
   },
 })
+
+async function toggleDetails(event: MouseEvent) {
+  expanded.value = !expanded.value
+  if (expanded.value && event.detail === 0) {
+    await nextTick()
+    descriptionField.value?.focus()
+  }
+}
+
+let touchStart: number | undefined
+
+function swipeEnd(event: TouchEvent) {
+  const end = event.changedTouches[0]?.clientY
+  const start = touchStart
+  touchStart = undefined
+  if (start === undefined || end === undefined || Math.abs(end - start) < 30) return
+  // A swipe must not also generate a click on the disclosure button.
+  event.preventDefault()
+  expanded.value = end < start
+}
 
 function commitStart() {
   const running = timer.entry
@@ -196,18 +226,22 @@ function commitStart() {
 </script>
 
 <template>
-  <section class="timer-bar" :data-running="timer.isRunning ? '' : undefined">
-    <DescriptionInput
-      ref="descriptionField"
-      v-model="description"
-      class="description"
-      :placeholder="t('timer.descriptionPlaceholder')"
-      :label="t('timer.descriptionPlaceholder')"
-      @commit="commitDescription"
-      @pick="pickSuggestion"
-    />
-
-    <div class="controls">
+  <section
+    class="timer-bar"
+    :data-running="timer.isRunning ? '' : undefined"
+    :data-desktop-only="desktopOnly ? '' : undefined"
+    :data-expanded="expanded ? '' : undefined"
+  >
+    <div :id="detailsId" class="details">
+      <DescriptionInput
+        ref="descriptionField"
+        v-model="description"
+        class="description"
+        :placeholder="t('timer.descriptionPlaceholder')"
+        :label="t('timer.descriptionPlaceholder')"
+        @commit="commitDescription"
+        @pick="pickSuggestion"
+      />
       <span class="project">
         <ProjectTaskPicker v-model:project-id="projectId" v-model:task-id="taskId" />
       </span>
@@ -216,11 +250,27 @@ function commitStart() {
 
       <span class="billable"><BillableToggle v-model="billable" /></span>
 
-      <span class="start">
+      <span ref="startControl" class="start">
         <span class="start-label">{{ t('timer.startTime') }}</span>
         <TimeField v-model="startTime" :aria-label="t('timer.startTime')" @commit="commitStart" />
       </span>
+    </div>
 
+    <div class="summary">
+      <button
+        type="button"
+        class="disclosure"
+        :aria-controls="detailsId"
+        :aria-expanded="expanded"
+        :aria-label="t('timer.details')"
+        @click="toggleDetails"
+        @touchstart.passive="touchStart = $event.touches[0]?.clientY"
+        @touchcancel="touchStart = undefined"
+        @touchend="swipeEnd"
+      >
+        <AppIcon :name="expanded ? 'chevron-down' : 'chevron-up'" :size="16" />
+        <span>{{ (!expanded && description.trim()) || t('timer.details') }}</span>
+      </button>
       <span class="clock num" role="timer">
         {{ showDuration(timer.elapsed) }}
       </span>
@@ -264,12 +314,13 @@ function commitStart() {
   font-size: var(--text-md);
 }
 
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 1 auto;
-  min-width: 0;
+.details,
+.summary {
+  display: contents;
+}
+
+.disclosure {
+  display: none;
 }
 
 /* Gives way first when space runs out; the name ends in an ellipsis. */
@@ -354,80 +405,125 @@ function commitStart() {
   cursor: progress;
 }
 
-@media (width < 900px) {
+@media (768px <= width < 1000px) {
   .timer-bar {
     flex-wrap: wrap;
-    padding: 8px 8px 8px 10px;
+    gap: 6px 8px;
   }
 
   .description {
     flex-basis: 100%;
   }
 
-  .controls {
-    flex: 1 1 100%;
-    /* Project and task first, the start time and the clock on the next line
-       when the bar is narrow: two chips shrunk to "П.." and "З.." say nothing. */
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-
   .project {
-    order: 1;
-    flex: 1 1 40%;
+    flex: 1 1 0;
     max-width: none;
   }
 
-  .tags {
-    order: 3;
+  .clock {
+    font-size: var(--text-xl);
+  }
+}
+
+@media (width < 768px) {
+  .timer-bar[data-desktop-only] {
+    display: none;
   }
 
-  .billable {
-    order: 4;
-    margin-right: auto;
+  .timer-bar {
+    position: fixed;
+    z-index: 15;
+    inset: auto 0 0;
+    display: block;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    box-shadow: var(--shadow-float);
   }
 
-  .start {
-    order: 5;
-    margin-left: auto;
+  .timer-bar[data-running] {
+    border-top: 2px solid var(--live);
+    background: color-mix(in srgb, var(--live) 6%, var(--surface));
+    padding-top: 7px;
+  }
+
+  .details {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .timer-bar[data-expanded] .details {
+    display: flex;
+  }
+
+  .description {
+    flex-basis: 100%;
+  }
+
+  /* The suggestion list has room above the dock, not below the field. */
+  .description :deep(.suggestions) {
+    inset: auto 0 calc(100% + 6px);
+    max-height: min(320px, 30dvh);
+  }
+
+  .project {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .start-label {
+    display: none;
+  }
+
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .disclosure {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .disclosure svg {
+    flex: 0 0 auto;
+  }
+
+  .disclosure span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .clock {
-    order: 6;
-  }
-
-  .action {
-    order: 7;
-  }
-
-  .clock {
+    flex-shrink: 0;
+    padding: 0;
     font-size: var(--text-xl);
   }
 
   .action {
     width: 44px;
     height: 44px;
-  }
-}
-
-@media (width < 480px) {
-  .start-label {
-    display: none;
-  }
-
-  .controls {
-    gap: 4px;
-  }
-
-  .clock {
-    min-width: 0;
-    padding: 0 2px;
-    font-size: 1.25rem;
-  }
-
-  /* An idle 0:00:00 says nothing; the room goes to the project name. */
-  .timer-bar:not([data-running]) .clock {
-    display: none;
   }
 }
 </style>

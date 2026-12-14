@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EntryGroup from '@/components/EntryGroup.vue'
 import EntryRow from '@/components/EntryRow.vue'
+import SplitEntryDialog from '@/components/SplitEntryDialog.vue'
 import TimerBar from '@/components/TimerBar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { toast } from '@/components/ui/toast'
@@ -23,6 +24,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import type { TimeEntry } from '@/types'
 import { localDayKey, startOfLocalDay, startOfLocalWeek } from '@/utils/datetime'
 import { secondsBetween } from '@/utils/duration'
+import { foldAlike } from '@/utils/entryGrouping'
 import { serverNow } from '@/utils/serverTime'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -60,45 +62,12 @@ const currentYear = new Date().getFullYear()
 const todayKey = localDayKey(startOfLocalDay().toISOString())
 const yesterdayKey = localDayKey(startOfLocalDay(-1).toISOString())
 
-/** One line of a day: a single entry, or several alike folded together. */
-interface DayRow {
-  key: string
-  entries: TimeEntry[]
-}
-
 interface DayGroup {
   key: string
   label: string
   totalSeconds: number
   billable: BillableTotals
-  rows: DayRow[]
-}
-
-/**
- * Same description, project, task, tags and billable flag within a day make one row,
- * placed where the newest of them is. The running entry is never folded away: it is
- * the one row that has to stay in sight.
- */
-function foldAlike(items: TimeEntry[]): DayRow[] {
-  const rows: DayRow[] = []
-  const byKey = new Map<string, DayRow>()
-  for (const entry of items) {
-    if (entry.stopped_at === null) {
-      rows.push({ key: entry.id, entries: [entry] })
-      continue
-    }
-    const tagKey = [...entry.tag_ids].sort().join(',')
-    const key = `alike:${entry.description}\u0000${entry.project_id ?? ''}\u0000${entry.task_id ?? ''}\u0000${tagKey}\u0000${entry.billable}`
-    const row = byKey.get(key)
-    if (row) {
-      row.entries.push(entry)
-      continue
-    }
-    const created = { key, entries: [entry] }
-    byKey.set(key, created)
-    rows.push(created)
-  }
-  return rows
+  rows: ReturnType<typeof foldAlike>
 }
 
 /** The list is flat on the server; the day headings are purely presentational. */
@@ -116,7 +85,7 @@ const groups = computed<DayGroup[]>(() => {
     label: labelFor(key, items[0]),
     totalSeconds: items.reduce((sum, item) => sum + timer.secondsOf(item), 0),
     billable: billing.totals(items),
-    rows: foldAlike(items),
+    rows: foldAlike(items, preferences.entryGrouping),
   }))
 })
 
@@ -240,6 +209,13 @@ async function duplicateEntry(entry: TimeEntry) {
 }
 
 const pendingDelete = ref<TimeEntry | null>(null)
+const pendingSplit = ref<TimeEntry | null>(null)
+const splitPartIds = ref(new Set<string>())
+
+function showSplitParts(parts: TimeEntry[]) {
+  splitPartIds.value = new Set(parts.map((part) => part.id))
+  pendingSplit.value = null
+}
 
 async function removeEntry() {
   const entry = pendingDelete.value
@@ -369,13 +345,15 @@ onUnmounted(() => {
         </header>
 
         <ul class="list">
-          <template v-for="row in group.rows" :key="row.entries.length > 1 ? row.key : row.entries[0]!.id">
+          <template v-for="row in group.rows" :key="row.key">
             <EntryGroup
               v-if="row.entries.length > 1"
               :entries="row.entries"
+              :split-part-ids="splitPartIds"
               @remove="pendingDelete = $event"
               @continue="continueEntry"
               @duplicate="duplicateEntry"
+              @split="pendingSplit = $event"
             />
             <EntryRow
               v-else
@@ -383,6 +361,7 @@ onUnmounted(() => {
               @remove="pendingDelete = $event"
               @continue="continueEntry"
               @duplicate="duplicateEntry"
+              @split="pendingSplit = $event"
             />
           </template>
         </ul>
@@ -396,6 +375,12 @@ onUnmounted(() => {
       </footer>
     </section>
 
+    <SplitEntryDialog
+      v-if="pendingSplit"
+      :entry="pendingSplit"
+      @close="pendingSplit = null"
+      @saved="showSplitParts"
+    />
     <ConfirmDialog
       :open="pendingDelete !== null"
       :title="t('entries.deleteTitle')"
@@ -487,6 +472,9 @@ onUnmounted(() => {
 }
 
 .list {
+  --entry-columns: minmax(0, 1fr) clamp(120px, 23cqi, 220px) 44px 36px 160px 64px 36px 36px;
+
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -519,19 +507,28 @@ onUnmounted(() => {
 
 @media (width < 768px) {
   .timer-page {
-    padding: 0 12px 48px;
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
   }
 
-  /* Two lines of bar under the top bar would eat a quarter of a phone
-     screen; there the running timer already shows in the top bar. */
   .dock {
     position: static;
-    padding: 12px 0;
+    padding: 0;
   }
 
   .week {
     padding: 0 6px;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .week-total {
+    grid-area: 1 / 2;
+  }
+
+  .week .ui-button {
+    grid-area: 2 / 2;
+    justify-self: end;
   }
 
   .day-head {
@@ -539,7 +536,7 @@ onUnmounted(() => {
   }
 
   .day-total {
-    padding-right: 78px;
+    padding-right: 0;
   }
 
   .more {

@@ -87,6 +87,26 @@ export function update(id: string, patch: EntryPatch, workspaceId?: string): Pro
   return request<TimeEntry>(path, { method: 'PATCH', body: patch })
 }
 
+export type SplitPartPatch = Pick<
+  EntryPatch, 'description' | 'project_id' | 'task_id' | 'tag_ids'
+>
+
+export function split(
+  entry: TimeEntry,
+  offsetsSeconds: number[],
+  parts: SplitPartPatch[],
+): Promise<TimeEntry[]> {
+  return request<TimeEntry[]>(`/workspaces/${entry.workspace_id}/time-entries/${entry.id}/split`, {
+    method: 'POST',
+    body: {
+      started_at: entry.started_at,
+      stopped_at: entry.stopped_at,
+      offsets_seconds: offsetsSeconds,
+      parts,
+    },
+  })
+}
+
 export function remove(id: string): Promise<void> {
   return request<void>(inWorkspace(`/time-entries/${id}`), { method: 'DELETE' })
 }

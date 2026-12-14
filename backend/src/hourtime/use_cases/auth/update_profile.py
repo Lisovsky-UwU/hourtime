@@ -8,7 +8,14 @@ from hourtime.use_cases.access import require_member
 from hourtime.use_cases.dto import UpdateProfileInput
 
 # Only the display name may be cleared; the rest always has a value once set.
-_REQUIRED = ("timezone", "week_start", "duration_format", "hour_cycle", "default_workspace_id")
+_REQUIRED = (
+    "timezone",
+    "week_start",
+    "duration_format",
+    "hour_cycle",
+    "entry_grouping",
+    "default_workspace_id",
+)
 
 
 class UpdateProfile:

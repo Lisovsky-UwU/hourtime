@@ -15,7 +15,7 @@ import type { MenuEntry } from '@/components/ui/UiDropdownMenu.vue'
 import UiDropdownMenu from '@/components/ui/UiDropdownMenu.vue'
 import { toast } from '@/components/ui/toast'
 import { messageFor } from '@/composables/useApiError'
-import { NONE, useReportQuery } from '@/composables/useReportQuery'
+import { useReportQuery } from '@/composables/useReportQuery'
 import { useReportData } from '@/composables/useReportData'
 import type { ReportView } from '@/composables/useReportQuery'
 import { useClientsStore } from '@/stores/clients'
@@ -25,6 +25,8 @@ import { useTasksStore } from '@/stores/tasks'
 import { useWorkspaceStore } from '@/stores/workspace'
 import type { Period } from '@/utils/period'
 import { formatPeriod } from '@/utils/period'
+import type { FilterSelection, ReportCategory } from '@/utils/reportFilters'
+import { NONE } from '@/utils/reportFilters'
 
 /**
  * Reports: one filter row scopes all three views, and the whole report lives
@@ -96,22 +98,22 @@ const billableItems = computed<ComboboxItem[]>(() => [
   { value: 'no', label: t('billing.notBillable') },
 ])
 
-function listModel(key: 'projects' | 'tasks' | 'clients' | 'tags' | 'users', param: string) {
+function selectionModel(category: ReportCategory) {
   return computed({
-    get: () => report.state.value[key],
-    set: (value: string[]) => report.patch({ [param]: value }),
+    get: () => report.state.value.selections[category],
+    set: (value: FilterSelection) => report.setSelection(category, value),
   })
 }
 
-const pickedProjects = listModel('projects', 'project')
-const pickedTasks = listModel('tasks', 'task')
-const pickedClients = listModel('clients', 'client')
-const pickedTags = listModel('tags', 'tag')
-const pickedUsers = listModel('users', 'member')
+const pickedProjects = selectionModel('project')
+const pickedTasks = selectionModel('task')
+const pickedClients = selectionModel('client')
+const pickedTags = selectionModel('tag')
+const pickedUsers = selectionModel('member')
 
 const pickedBillable = computed({
-  get: () => (report.state.value.billable ? [report.state.value.billable] : []),
-  set: (value: string[]) => report.patch({ billable: value[0] ?? null }),
+  get: () => ({ include: report.state.value.billable ? [report.state.value.billable] : [], exclude: [] }),
+  set: (value: FilterSelection) => report.patch({ billable: value.include[0] ?? null }),
 })
 
 // The search box writes to the URL after a pause, not on every key.
@@ -167,19 +169,25 @@ const exportItems = computed<MenuEntry[]>(() => [
 /** The filters spelled out on paper, where the controls are not printed. */
 const printedFilters = computed(() => {
   const state = report.state.value
-  const names = (picked: string[], items: ComboboxItem[], none: string) =>
-    picked
-      .map((id) => (id === NONE ? none : items.find((item) => item.value === id)?.label))
-      .filter(Boolean)
+  const names = (picked: string[], items: ComboboxItem[], none = '') =>
+    picked.map((id) => (id === NONE ? none : (items.find((item) => item.value === id)?.label ?? id)))
       .join(', ')
 
+  function selectionNames(category: ReportCategory, items: ComboboxItem[], none?: string) {
+    const { include, exclude } = state.selections[category]
+    return [
+      include.length ? t('reports.filters.printInclude', { values: names(include, items, none) }) : '',
+      exclude.length ? t('reports.filters.printExclude', { values: names(exclude, items, none) }) : '',
+    ].filter(Boolean).join('; ')
+  }
+
   return [
-    [t('reports.filters.projects'), names(state.projects, projectItems.value, t('reports.without.project'))],
-    [t('reports.filters.tasks'), names(state.tasks, taskItems.value, t('reports.without.task'))],
-    [t('reports.filters.clients'), names(state.clients, clientItems.value, t('reports.without.client'))],
-    [t('reports.filters.tags'), names(state.tags, tagItems.value, t('reports.without.tag'))],
-    [t('reports.filters.members'), names(state.users, memberItems.value, '')],
-    [t('reports.filters.billable'), names(state.billable ? [state.billable] : [], billableItems.value, '')],
+    [t('reports.filters.projects'), selectionNames('project', projectItems.value, t('reports.without.project'))],
+    [t('reports.filters.tasks'), selectionNames('task', taskItems.value, t('reports.without.task'))],
+    [t('reports.filters.clients'), selectionNames('client', clientItems.value, t('reports.without.client'))],
+    [t('reports.filters.tags'), selectionNames('tag', tagItems.value, t('reports.without.tag'))],
+    [t('reports.filters.members'), selectionNames('member', memberItems.value)],
+    [t('reports.filters.billable'), names(pickedBillable.value.include, billableItems.value)],
     [t('reports.filters.description'), state.description],
   ].filter(([, value]) => value)
 })

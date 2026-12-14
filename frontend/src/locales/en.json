@@ -1,4 +1,23 @@
 {
+  "entrySplit": {
+    "title": "Split entry",
+    "action": "Split",
+    "hint": "Total: {total}. Set the end time and edit the details for each part.",
+    "tooShort": "The entry must be at least two seconds long to split.",
+    "invalid": "Set the boundaries in time order, leaving at least one second per part.",
+    "part": "Part {number}",
+    "boundary": "Split at",
+    "boundaryFor": "Split time for part {number}",
+    "addBoundary": "Split this part",
+    "removeBoundary": "Merge with the next part and keep these details"
+  },
+  "entryGrouping": {
+    "title": "Group time entries",
+    "hint": "Group matching entries across the day, only when they are next to each other in the list, or not at all.",
+    "all": "All matching",
+    "consecutive": "Consecutive",
+    "off": "Off"
+  },
   "app": {
     "name": "Hourtime",
     "tagline": "Track where your hours go"
@@ -63,6 +82,7 @@
     "descriptionPlaceholder": "What are you working on?",
     "start": "Start timer",
     "stop": "Stop timer",
+    "details": "Timer details",
     "noProject": "No project",
     "selectProject": "Select project",
     "projectTask": "Project and task",
@@ -298,7 +318,14 @@
       "billable": "Billable",
       "description": "Description",
       "clear": "Clear filters",
-      "picked": "{count} selected | {count} selected",
+      "neutral": "Not filtered",
+      "included": "Included",
+      "excluded": "Excluded",
+      "includedCount": "{count} included",
+      "excludedCount": "{count} excluded",
+      "cycleHint": "Cycle each option: neutral, include, exclude.",
+      "printInclude": "Include: {values}",
+      "printExclude": "Exclude: {values}",
       "members": "Members"
     },
     "without": {

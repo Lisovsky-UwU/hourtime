@@ -454,10 +454,10 @@ class InMemoryTimeEntryRepository(TimeEntryRepository):
         if clash is not None:
             raise TimerAlreadyRunning
 
-    async def get_by_id(self, entry_id: UUID) -> TimeEntry | None:
+    async def get_by_id(self, entry_id: UUID, *, for_update: bool = False) -> TimeEntry | None:
         return self.items.get(entry_id)
 
-    async def get_running(self, user_id: UUID) -> TimeEntry | None:
+    async def get_running(self, user_id: UUID, *, for_update: bool = False) -> TimeEntry | None:
         return next(
             (
                 entry

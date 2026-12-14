@@ -40,6 +40,8 @@ const props = defineProps<{
   label: string
   /** Earliest allowed date, `YYYY-MM-DD`. */
   min?: string
+  /** A scrollable dialog would clip the calendar. */
+  portal?: boolean
 }>()
 const emit = defineEmits<{ change: [string]; closeAutoFocus: [Event] }>()
 
@@ -97,47 +99,49 @@ function update(date: DateValue | undefined) {
         </DatePickerTrigger>
       </DatePickerField>
 
-      <DatePickerContent
-        class="ui-floating ui-calendar"
-        :aria-label="label"
-        :align="$slots.anchor ? 'end' : 'start'"
-        :side-offset="6"
-        :collision-padding="8"
-        @close-auto-focus="emit('closeAutoFocus', $event)"
-      >
-        <DatePickerCalendar v-slot="{ weekDays, grid }">
-          <DatePickerHeader class="ui-calendar-header">
-            <DatePickerPrev class="ui-calendar-nav" :aria-label="t('datePicker.previous')">
-              <AppIcon name="chevron-left" :size="16" />
-            </DatePickerPrev>
-            <DatePickerHeading class="ui-calendar-heading" />
-            <DatePickerNext class="ui-calendar-nav" :aria-label="t('datePicker.next')">
-              <AppIcon name="chevron-right" :size="16" />
-            </DatePickerNext>
-          </DatePickerHeader>
+      <Teleport to="body" :disabled="!portal">
+        <DatePickerContent
+          class="ui-floating ui-calendar"
+          :aria-label="label"
+          :align="$slots.anchor ? 'end' : 'start'"
+          :side-offset="6"
+          :collision-padding="8"
+          @close-auto-focus="emit('closeAutoFocus', $event)"
+        >
+          <DatePickerCalendar v-slot="{ weekDays, grid }">
+            <DatePickerHeader class="ui-calendar-header">
+              <DatePickerPrev class="ui-calendar-nav" :aria-label="t('datePicker.previous')">
+                <AppIcon name="chevron-left" :size="16" />
+              </DatePickerPrev>
+              <DatePickerHeading class="ui-calendar-heading" />
+              <DatePickerNext class="ui-calendar-nav" :aria-label="t('datePicker.next')">
+                <AppIcon name="chevron-right" :size="16" />
+              </DatePickerNext>
+            </DatePickerHeader>
 
-          <DatePickerGrid v-for="month in grid" :key="month.value.toString()" class="ui-calendar-grid">
-            <DatePickerGridHead>
-              <DatePickerGridRow class="ui-calendar-row">
-                <DatePickerHeadCell v-for="day in weekDays" :key="day" class="ui-calendar-weekday">
-                  {{ day }}
-                </DatePickerHeadCell>
-              </DatePickerGridRow>
-            </DatePickerGridHead>
-            <DatePickerGridBody>
-              <DatePickerGridRow
-                v-for="(week, index) in month.rows"
-                :key="index"
-                class="ui-calendar-row"
-              >
-                <DatePickerCell v-for="day in week" :key="day.toString()" :date="day">
-                  <DatePickerCellTrigger :day="day" :month="month.value" class="ui-calendar-day num" />
-                </DatePickerCell>
-              </DatePickerGridRow>
-            </DatePickerGridBody>
-          </DatePickerGrid>
-        </DatePickerCalendar>
-      </DatePickerContent>
+            <DatePickerGrid v-for="month in grid" :key="month.value.toString()" class="ui-calendar-grid">
+              <DatePickerGridHead>
+                <DatePickerGridRow class="ui-calendar-row">
+                  <DatePickerHeadCell v-for="day in weekDays" :key="day" class="ui-calendar-weekday">
+                    {{ day }}
+                  </DatePickerHeadCell>
+                </DatePickerGridRow>
+              </DatePickerGridHead>
+              <DatePickerGridBody>
+                <DatePickerGridRow
+                  v-for="(week, index) in month.rows"
+                  :key="index"
+                  class="ui-calendar-row"
+                >
+                  <DatePickerCell v-for="day in week" :key="day.toString()" :date="day">
+                    <DatePickerCellTrigger :day="day" :month="month.value" class="ui-calendar-day num" />
+                  </DatePickerCell>
+                </DatePickerGridRow>
+              </DatePickerGridBody>
+            </DatePickerGrid>
+          </DatePickerCalendar>
+        </DatePickerContent>
+      </Teleport>
     </DatePickerRoot>
   </div>
 </template>
