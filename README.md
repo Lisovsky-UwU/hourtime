@@ -8,15 +8,35 @@
 <h1 align="center">Hourtime</h1>
 
 <p align="center">
-  A self-hosted time tracker: projects, a server-side timer, and an editable list
-  of everything you have tracked.
+  A self-hosted time tracker for individuals and teams.
 </p>
 
----
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#running-it-locally">Run locally</a> ·
+  <a href="#deploying">Deploy</a>
+</p>
 
-The timer lives on the backend, not in the browser tab. Reload the page, open a
-different browser, come back tomorrow — the running entry is still there, and it
-still counts from the moment it actually started.
+The timer runs on the server, not in a browser tab. Close the tab or switch
+browsers — Hourtime keeps counting from the original start time.
+
+## Screenshots
+
+A week at Fieldnote Studio, a fictional team with client projects, internal work,
+and billable hours. Select any screenshot to view it at full size.
+
+**Timer** — a running task above an editable log of recent work.
+
+[![Hourtime timer tracking storefront work, with recent entries grouped by day](docs/screenshots/timer.png)](docs/screenshots/timer.png)
+
+| Calendar | Timesheet |
+| --- | --- |
+| [![Weekly calendar with time blocks coloured by project](docs/screenshots/calendar.png)](docs/screenshots/calendar.png) | [![Weekly timesheet with tasks as rows and daily hours as columns](docs/screenshots/timesheet.png)](docs/screenshots/timesheet.png) |
+| See where the week went at a glance. | Enter or adjust daily hours by task. |
+
+**Reports** — see the team's billable hours and amounts by project, shown here in dark mode.
+
+[![Dark-mode summary report with daily billable hours and a breakdown by project](docs/screenshots/reports.png)](docs/screenshots/reports.png)
 
 ## What is in the box
 
@@ -25,16 +45,17 @@ still counts from the moment it actually started.
   instance is meant to face the open internet.
 - **Projects** — a name and a colour, either from the preset palette or picked
   freely. Archive one to keep its history without it cluttering the picker.
-- **Tasks** - each project has an active and completed task list. Members can
+- **Tasks** — each project has an active and completed task list. Members can
   create tasks; admins can edit, complete, reopen and delete them. The project
   page compares estimates with completed time from the whole workspace.
 - **Timer** — one running entry at a time, with an adjustable start time.
 - **Entries** — a flat list where the comment, project, start and end of every
   entry can be edited or deleted. Pick a task when tracking or editing time.
-- **Timesheet and reports** - group the personal timesheet by task to log time
+- **Calendar** — see your tracked time in day and week views.
+- **Timesheet and reports** — group the personal timesheet by task to log time
   directly against it. Team reports can filter by task, group by task and
   export task data to CSV.
-- **Localisation** - English and Russian via `vue-i18n`.
+- **Localisation** — English and Russian via `vue-i18n`.
 
 ## Stack
 
